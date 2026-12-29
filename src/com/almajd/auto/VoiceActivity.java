@@ -67,6 +67,12 @@ public class VoiceActivity extends Activity {
         } catch (Throwable ignored) {
         }
         setContentView(build());
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Net.ping();
+            }
+        }).start();
     }
 
     private View build() {
@@ -640,6 +646,17 @@ public class VoiceActivity extends Activity {
         }
     }
 
+    private void speakQueued(String text) {
+        if (text == null || text.trim().length() == 0) return;
+        initTts();
+        try {
+            if (tts != null) {
+                tts.speak(text, TextToSpeech.QUEUE_ADD, null, "mjd-voice-" + System.nanoTime());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void stopSpeaking() {
         try {
             if (tts != null) tts.stop();
@@ -660,32 +677,66 @@ public class VoiceActivity extends Activity {
         card.addView(thinking, tlp);
         result.addView(card);
 
+        final Runnable slow = new Runnable() {
+            @Override
+            public void run() {
+                thinking.setText("ثانية واحدة…");
+                speak("ثانية واحدة");
+            }
+        };
+        dots.postDelayed(slow, 6000);
+        final LinearLayout chatCard = card;
+        final TextView replyView = Ui.text(this, "", 14, Ui.TEXT, false);
+        final StringBuilder shown = new StringBuilder();
+        final boolean[] started = {false};
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final Net.ChatResult r = Net.chat(said, history);
+                Net.ChatResult r = Net.chatStream(said, history, new Net.SentenceSink() {
+                    @Override
+                    public void onSentence(final String sentence) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                dots.removeCallbacks(slow);
+                                thinking.setVisibility(View.GONE);
+                                if (!started[0]) {
+                                    started[0] = true;
+                                    chatCard.addView(replyView);
+                                }
+                                shown.append(sentence).append(" ");
+                                replyView.setText("مجد: " + shown.toString().trim());
+                            }
+                        });
+                        speakQueued(sentence);
+                    }
+                });
+                final Net.ChatResult res = r;
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
+                        dots.removeCallbacks(slow);
                         thinking.setVisibility(View.GONE);
-                        if (r.ok) {
+                        if (res.ok) {
                             history.add(new String[]{"user", said});
-                            history.add(new String[]{"model", r.reply});
-                            while (history.size() > 6) history.remove(0);
-                            ((LinearLayout) thinking.getParent()).addView(bubble("مجد: " + r.reply, true));
-                            speak(r.reply);
+                            history.add(new String[]{"model", res.reply});
+                            while (history.size() > 4) history.remove(0);
+                            if (!started[0]) {
+                                chatCard.addView(bubble("مجد: " + res.reply, true));
+                                speak(res.reply);
+                            }
                             status.setText("ردّيت ✓ — اتسجّل في السجل");
                             LogStore.add(VoiceActivity.this, "\uD83C\uDFA4 " + said, true,
-                                    java.util.Arrays.asList("سمعت: " + said, "رد: " + r.reply));
+                                    java.util.Arrays.asList("سمعت: " + said, "رد: " + res.reply));
                             fillRecent();
                             showAgain();
                             addStopButton();
-                        } else if (r.offline) {
+                        } else if (res.offline) {
                             speak("النت واقف");
                             status.setText("النت واقف");
                             showOffline(said);
                         } else {
-                            status.setText(r.error);
+                            status.setText(res.error);
                             showNotUnderstood();
                         }
                     }

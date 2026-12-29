@@ -411,6 +411,12 @@ public class TestMain {
         ok("voice: small talk is not a command", v4.rule == null || v4.rule.actions.isEmpty());
         eq("voice: alarm described", Specs.describe(new Node("alarm").set("time", "07:00")), "منبه الساعة 7:00 ص");
 
+        // ---------- streaming sentences ----------
+        eq("stream: sentence cut at full stop", Net.sentenceCut("تمام كده. وبعدين"), 9);
+        ok("stream: no cut inside a short fragment", Net.sentenceCut("تمام") < 0);
+        ok("stream: arabic question mark cuts", Net.sentenceCut("ازاي أعمل كده؟ طيب") > 0);
+        ok("stream: open sentence stays open", Net.sentenceCut("هفكرك تشرب مية") < 0);
+
         System.out.println();
         System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) {

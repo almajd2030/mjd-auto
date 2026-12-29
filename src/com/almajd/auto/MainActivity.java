@@ -48,6 +48,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // keep the voice assistant warm so the first question is fast
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Net.ping();
+            }
+        }).start();
         setTheme(android.R.style.Theme_Material_NoActionBar);
         try {
             getWindow().setStatusBarColor(Ui.BG);

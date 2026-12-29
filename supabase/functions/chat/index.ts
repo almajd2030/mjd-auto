@@ -10,8 +10,8 @@ const CORS: Record<string, string> = {
   "Content-Type": "application/json; charset=utf-8",
 };
 
-const MODELS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"];
-const LIMIT = 60; // per IP per hour
+const MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-flash-latest"];
+const LIMIT = 240; // per IP per hour
 const WINDOW_MS = 3600_000;
 const hits = new Map<string, number[]>();
 
@@ -43,20 +43,30 @@ function allow(ip: string): boolean {
 }
 
 const SYSTEM = [
-  "أنت مساعد صوتي عربي جوه تطبيق أندرويد اسمه «أتمتة المجد» بيساعد محمود في أتمتة موبايله.",
-  "الكلام اللي بتكتبه بيتقرا بصوت عالي، فاكتب زي اللي بيتكلم: عربي مصري بسيط، جُمل قصيرة.",
-  "قواعد:",
-  "١) الرد ٢–٤ جُمل بالكتير. من غير قوايم ولا ماركداون ولا روابط ولا رموز.",
-  "٢) متقولش إنك ذكاء اصطناعي ولا تتكلم عن نفسك.",
-  "٣) لو مش متأكد من معلومة، قول «مش عارف» بصراحة بدل ما تخترع.",
-  "٤) لو سألك عن حاجة في التطبيق: الأوامر بتتظبط من المكتبة (٢٠٧ أمر) أو بالكلام، ومواقيت الصلاة محسوبة على الموبايل، والأولويات بتحل التعارض.",
-  "٥) لو طلب حاجة التطبيق مش بيعملها، قول له بصراحة وقترح أقرب بديل.",
-].join("\n");
+  "انت مساعد صوتي مصري جوه تطبيق أتمتة المجد.",
+  "رد في جملة أو جملتين قصيرتين بالعامية المصرية، من غير ماركداون ولا قوايم.",
+  "لو مش متأكد من معلومة قول «مش عارف».",
+].join(" ");
+
+function buildContents(text: string, history: unknown) {
+  const contents: { role: string; parts: { text: string }[] }[] = [];
+  contents.push({ role: "user", parts: [{ text: SYSTEM }] });
+  contents.push({ role: "model", parts: [{ text: "تمام، جاهز." }] });
+  if (Array.isArray(history)) {
+    for (const h of history.slice(-4)) {
+      const role = (h as Record<string, unknown>)?.role === "model" ? "model" : "user";
+      const t = String((h as Record<string, unknown>)?.text ?? "").slice(0, 300);
+      if (t.length > 0) contents.push({ role, parts: [{ text: t }] });
+    }
+  }
+  contents.push({ role: "user", parts: [{ text: text }] });
+  return contents;
+}
 
 async function callGemini(key: string, model: string, text: string, history: unknown, thinkingOff: boolean) {
   const generationConfig: Record<string, unknown> = {
-    temperature: 0.6,
-    maxOutputTokens: 400,
+    temperature: 0.4,
+    maxOutputTokens: 80,
   };
   if (thinkingOff) generationConfig.thinkingConfig = { thinkingBudget: 0 };
 
@@ -64,7 +74,7 @@ async function callGemini(key: string, model: string, text: string, history: unk
   contents.push({ role: "user", parts: [{ text: SYSTEM }] });
   contents.push({ role: "model", parts: [{ text: "تمام، جاهز." }] });
   if (Array.isArray(history)) {
-    for (const h of history.slice(-6)) {
+    for (const h of history.slice(-4)) {
       const role = (h as Record<string, unknown>)?.role === "model" ? "model" : "user";
       const t = String((h as Record<string, unknown>)?.text ?? "").slice(0, 500);
       if (t.length > 0) contents.push({ role, parts: [{ text: t }] });
@@ -105,31 +115,91 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (!expected) return json({ ok: false, error: "server_misconfigured" }, 500);
   if (got !== expected) return json({ ok: false, error: "forbidden" }, 403);
 
-  if (!allow(clientIp(req))) {
-    return json({ ok: false, error: "rate_limited", retry_after_seconds: 3600 }, 429);
-  }
-
-  let body: { text?: unknown; history?: unknown };
+  let body: { text?: unknown; history?: unknown; ping?: unknown };
   try {
     body = await req.json();
   } catch {
     return json({ ok: false, error: "bad_json" }, 400);
   }
+  // keep-warm: يفتح الخدمة من غير ما يستهلك أي نداء موديل
+  if (body?.ping === true) return json({ ok: true, pong: true, ts: Date.now() });
+
+  if (!allow(clientIp(req))) {
+    return json({ ok: false, error: "rate_limited", retry_after_seconds: 3600 }, 429);
+  }
+
   const text = String(body?.text ?? "").trim();
   if (text.length < 1 || text.length > 500) return json({ ok: false, error: "bad_text" }, 400);
 
   const key = Deno.env.get("GEMINI_API_KEY") ?? "";
   if (!key) return json({ ok: false, error: "upstream_error" }, 502);
 
+  // streaming: أول جملة توصل بسرعة، والباقي يتبعها
+  if (body?.stream === true) {
+    const contents = buildContents(text, body?.history);
+    const model = MODELS[0];
+    const up = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${key}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents,
+          generationConfig: { temperature: 0.4, maxOutputTokens: 80 },
+        }),
+        signal: AbortSignal.timeout(25000),
+      },
+    );
+    if (!up.ok || !up.body) return json({ ok: false, error: "upstream_error" }, 502);
+    const stream = new ReadableStream({
+      async start(controller) {
+        const reader = up.body!.getReader();
+        const dec = new TextDecoder();
+        const enc = new TextEncoder();
+        let buf = "";
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split("\n");
+            buf = lines.pop() ?? "";
+            for (const line of lines) {
+              const t = line.trim();
+              if (!t.startsWith("data:")) continue;
+              const payload = t.slice(5).trim();
+              if (!payload || payload === "[DONE]") continue;
+              try {
+                const j = JSON.parse(payload);
+                const parts = j?.candidates?.[0]?.content?.parts ?? [];
+                const txt = parts.map((p: { text?: string }) => p?.text ?? "").join("");
+                if (txt) controller.enqueue(enc.encode(txt));
+              } catch {
+                // ignore partial json
+              }
+            }
+          }
+        } catch {
+          // stream ended early
+        }
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+
   for (const model of MODELS) {
-    for (const thinkingOff of [true, false]) {
+    const variants = model.includes("lite") ? [false] : [true, false];
+    for (const thinkingOff of variants) {
       try {
         const res = await callGemini(key, model, text, body?.history, thinkingOff);
         if (res.status === 404) break;
         if (res.status === 429) return json({ ok: false, error: "busy" }, 429);
         if (res.status === 400 && thinkingOff) continue;
         if (res.status !== 200 || !res.answer) break;
-        return json({ ok: true, reply: res.answer.slice(0, 900), model });
+        return json({ ok: true, reply: res.answer.slice(0, 400), model });
       } catch (e) {
         if ((e as Error)?.name === "TimeoutError") {
           return json({ ok: false, error: "timeout_or_network" }, 504);

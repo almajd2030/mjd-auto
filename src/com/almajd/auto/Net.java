@@ -25,6 +25,119 @@ final class Net {
         String note = "";
     }
 
+    /** Opens (warms) the chat function without spending a model call. Fire and forget. */
+    static void ping() {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(CHAT).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(8000);
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setRequestProperty("x-ask-token", TOKEN);
+            c.setDoOutput(true);
+            OutputStream os = c.getOutputStream();
+            os.write("{\"ping\":true}".getBytes("UTF-8"));
+            os.flush();
+            os.close();
+            readAll(c.getInputStream());
+        } catch (Throwable ignored) {
+        } finally {
+            if (c != null) try {
+                c.disconnect();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    interface SentenceSink {
+        void onSentence(String sentence);
+    }
+
+    /** Streams the reply and hands over each finished sentence as soon as it arrives. */
+    static ChatResult chatStream(String text, java.util.List<String[]> history, SentenceSink sink) {
+        ChatResult r = new ChatResult();
+        HttpURLConnection c = null;
+        java.io.InputStreamReader rd = null;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("text", text);
+            body.put("stream", true);
+            JSONArray hist = new JSONArray();
+            if (history != null) {
+                for (String[] h : history) {
+                    JSONObject o = new JSONObject();
+                    o.put("role", h[0]);
+                    o.put("text", h[1]);
+                    hist.put(o);
+                }
+            }
+            body.put("history", hist);
+            c = (HttpURLConnection) new URL(CHAT).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(60000);
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setRequestProperty("x-ask-token", TOKEN);
+            c.setDoOutput(true);
+            OutputStream os = c.getOutputStream();
+            os.write(body.toString().getBytes("UTF-8"));
+            os.flush();
+            os.close();
+            int code = c.getResponseCode();
+            if (code >= 400) {
+                readAll(c.getErrorStream());
+                r.error = "السيرفر رفض (" + code + ")";
+                return r;
+            }
+            rd = new java.io.InputStreamReader(c.getInputStream(), "UTF-8");
+            StringBuilder all = new StringBuilder();
+            StringBuilder pending = new StringBuilder();
+            char[] buf = new char[256];
+            int n;
+            while ((n = rd.read(buf)) > 0) {
+                all.append(buf, 0, n);
+                pending.append(buf, 0, n);
+                int cut;
+                while ((cut = sentenceCut(pending)) > 0) {
+                    String sent = pending.substring(0, cut).trim();
+                    pending.delete(0, cut);
+                    if (sent.length() > 0 && sink != null) sink.onSentence(sent);
+                }
+            }
+            String tail = pending.toString().trim();
+            if (tail.length() > 0 && sink != null) sink.onSentence(tail);
+            r.reply = all.toString().trim();
+            r.ok = r.reply.length() > 0;
+            if (!r.ok) r.error = "رد فاضي";
+            return r;
+        } catch (Throwable t) {
+            r.offline = true;
+            r.error = "النت واقف";
+            return r;
+        } finally {
+            if (rd != null) try {
+                rd.close();
+            } catch (Throwable ignored) {
+            }
+            if (c != null) try {
+                c.disconnect();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Index just past the first finished sentence, or -1 while the sentence is still open. */
+    static int sentenceCut(CharSequence s) {
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '.' || ch == '\u061F' || ch == '!' || ch == '\n' || ch == '\u06D4') {
+                if (i + 1 >= 6) return i + 1;
+            }
+        }
+        return -1;
+    }
+
     static class ChatResult {
         boolean ok;
         String reply = "";

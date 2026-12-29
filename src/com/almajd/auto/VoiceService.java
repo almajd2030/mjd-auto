@@ -74,6 +74,12 @@ public class VoiceService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Net.ping();
+            }
+        }).start();
         handler = new Handler(Looper.getMainLooper());
         initTts();
     }
@@ -356,17 +362,30 @@ public class VoiceService extends Service {
         }
         // not a command: ask the chat function
         speak("");
+        final Runnable slow = new Runnable() {
+            @Override
+            public void run() {
+                speak("ثانية واحدة");
+            }
+        };
+        handler.postDelayed(slow, 6000);
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final Net.ChatResult r = Net.chat(raw, history);
+                final Net.ChatResult r = Net.chatStream(raw, history, new Net.SentenceSink() {
+                    @Override
+                    public void onSentence(String sentence) {
+                        speakAdd(sentence);
+                    }
+                });
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
+                        handler.removeCallbacks(slow);
                         if (r.ok) {
                             history.add(new String[]{"user", raw});
                             history.add(new String[]{"model", r.reply});
-                            while (history.size() > 6) history.remove(0);
+                            while (history.size() > 4) history.remove(0);
                             LogStore.add(VoiceService.this, "محادثة صوتية", true,
                                     Firing.one("سمعت: «" + raw + "» · رد: " + r.reply));
                             speak(r.reply);
@@ -379,6 +398,17 @@ public class VoiceService extends Service {
                 });
             }
         }).start();
+    }
+
+    /** Queues a sentence without cutting what is already being spoken. */
+    private void speakAdd(String text) {
+        try {
+            if (tts != null && text != null && text.trim().length() > 0) {
+                tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_ADD, null,
+                        "mjd-add-" + System.nanoTime());
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     static String shortAck(Rule r) {
