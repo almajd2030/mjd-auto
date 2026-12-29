@@ -111,6 +111,33 @@ public class UiTest {
         assertTrue("screen " + name + " rendered empty", nonBlank > 100);
     }
 
+
+    @Test
+    public void systemSpeechResultIsHandled() throws Exception {
+        ActivityController<VoiceActivity> c = Robolectric.buildActivity(VoiceActivity.class).setup();
+        VoiceActivity a = c.get();
+
+        // press the Google-screen button, then hand back what that screen returns
+        a.useGoogleScreen();
+        org.robolectric.shadows.ShadowActivity.IntentForResult started =
+                org.robolectric.Shadows.shadowOf(a).getNextStartedActivityForResult();
+        assertNotNull("the app did not open the system speech screen", started);
+        android.content.Intent request = started.intent;
+        android.content.Intent data = new android.content.Intent();
+        java.util.ArrayList<String> results = new java.util.ArrayList<String>();
+        results.add("اقفل الواي فاي");
+        data.putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS, results);
+
+        org.robolectric.Shadows.shadowOf(a).receiveResult(request, Activity.RESULT_OK, data);
+        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+
+        // the result reached the parser: the screen offers to run the understood command
+        assertNotNull("speech result did not reach the parser",
+                findText(a.getWindow().getDecorView(), "الأمر اللي فهمته"));
+        assertNotNull("heard text not shown",
+                findText(a.getWindow().getDecorView(), "«اقفل الواي فاي»"));
+    }
+
     @Test
     public void screensRender() throws Exception {
         // first launch: nothing pre-seeded by hand — the app must fill itself

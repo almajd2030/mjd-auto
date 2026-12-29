@@ -36,7 +36,6 @@ public class VoiceActivity extends Activity {
     private TextView heardView;
     private LinearLayout result;
     private Btn3D micBtn;
-    private SpeechRecognizer recognizer;
     private String lastHeard = "";
     private TextToSpeech tts;
     private final List<String[]> history = new ArrayList<String[]>();
@@ -48,6 +47,7 @@ public class VoiceActivity extends Activity {
     private boolean listeningNow = false;
     private boolean onDeviceMode = false;
     private boolean fromLibrary = false;
+    private SpeechRecognizer recognizer;
     private TextView engineView;
     private static final int REQ_SYSTEM_SPEECH = 7301;
     private final Runnable dotTick = new Runnable() {
@@ -125,6 +125,15 @@ public class VoiceActivity extends Activity {
             }
         });
         card.addView(micBtn, Ui.full());
+        card.addView(Ui.gap(this, 8));
+        Btn3D googleScreen = Ui.btn(this, "استخدم شاشة جوجل", Btn3D.OUTLINE);
+        googleScreen.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSystemRecognizer();
+            }
+        });
+        card.addView(googleScreen, Ui.full());
         card.addView(Ui.gap(this, 10));
         status = Ui.muted(this, "مستعد — دوس الزرار واتكلم");
         status.setGravity(Gravity.CENTER);
@@ -135,7 +144,7 @@ public class VoiceActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         evlp.topMargin = Ui.dp(this, 4);
         card.addView(engineView, evlp);
-        heardView = Ui.text(this, "", 15, Ui.TEXT, true);
+        heardView = Ui.text(this, "", 21, Ui.TEXT, true);
         heardView.setGravity(Gravity.CENTER);
         card.addView(heardView);
         card.addView(Ui.gap(this, 8));
@@ -460,29 +469,11 @@ public class VoiceActivity extends Activity {
             return;
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status.setText("الموبايل مفيهوش خدمة تعرّف صوت — نزّل Google");
-            noRecognizerCard();
+            status.setText("الجهاز مفيهوش خدمة تعرّف صوتي — تقدر تكتب الأمر في الخانة العربية.");
             return;
         }
-        heardView.setText("");
-        result.removeAllViews();
-        beginAttempt(false);
-    }
-
-    /**
-     * One recognition attempt with a brand new recognizer. On-device is only used when the
-     * phone really has it; any failure of it falls straight back to the cloud recognizer.
-     */
-    private void beginAttempt(boolean forceCloud) {
         try {
-            if (recognizer != null) {
-                try {
-                    recognizer.destroy();
-                } catch (Throwable ignored) {
-                }
-                recognizer = null;
-            }
-            recognizer = makeRecognizer(forceCloud);
+            if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(listener);
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -491,76 +482,68 @@ public class VoiceActivity extends Activity {
             i.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false);
             i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
             recognizer.startListening(i);
             listeningNow = true;
             dotPhase = 0;
             status.setText("بسمعك…  اتكلم");
-            if (engineView != null) {
-                engineView.setText("المحرك: " + (onDeviceMode ? "على الموبايل" : "من النت")
-                        + " · آخر حدث: بدأ الاستماع");
-            }
             dots.removeCallbacks(dotTick);
             dots.postDelayed(dotTick, 450);
-            armWatchdog();
+            heardView.setText("");
+            result.removeAllViews();
         } catch (Throwable t) {
-            status.setText("في حاجة ماسكة المايك [client]");
-            logFail(lastHeard, "client: " + t.getClass().getSimpleName());
-            if (!forceCloud) {
-                onDeviceMode = false;
-                dots.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        beginAttempt(true);
-                    }
-                }, 300);
-            } else {
-                openSystemRecognizer();
-            }
+            status.setText("مش قادر أفتح المايك — جرّب تاني.");
         }
     }
 
-    /** If nothing at all arrives in 5s, hand over to the system speech screen. */
-    private void armWatchdog() {
-        dots.removeCallbacks(watchdog);
-        dots.postDelayed(watchdog, 5000);
-    }
-
-    private final Runnable watchdog = new Runnable() {
-        @Override
-        public void run() {
-            if (!listeningNow || lastHeard.length() > 0) return;
-            if (engineView != null) engineView.setText("المحرك: مفيش رد في ٥ ثواني — بفتح شاشة جوجل");
-            logFail("", "watchdog_5s");
-            try {
-                if (recognizer != null) recognizer.cancel();
-            } catch (Throwable ignored) {
+    private void askMic() {
+        result.removeAllViews();
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.text(this, "محتاج صلاحية المايك", 15, Ui.GOLD, true));
+        card.addView(Ui.muted(this, "عشان أسمع الأمر الصوتي. الصلاحية بتستخدم في لحظة الكلام بس، ومفيش أي تسجيل بيتحفظ."));
+        card.addView(Ui.gap(this, 10));
+        Btn3D allow = Ui.btn(this, "اسمح بالمايك", Btn3D.PRIMARY);
+        allow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (Build.VERSION.SDK_INT >= 23) {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+                }
             }
-            openSystemRecognizer();
-        }
-    };
-
-    /** The guaranteed path: Google's own speech screen. */
-    private void openSystemRecognizer() {
-        listeningNow = false;
-        dots.removeCallbacks(dotTick);
-        dots.removeCallbacks(watchdog);
-        try {
-            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
-            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG");
-            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-            i.putExtra(RecognizerIntent.EXTRA_PROMPT, "اتكلم وأنا أنفّذ");
-            startActivityForResult(i, REQ_SYSTEM_SPEECH);
-            status.setText("بفتح شاشة الصوت بتاعة جوجل…");
-        } catch (Throwable t) {
-            status.setText("شاشة الصوت مش متاحة  [system_intent]");
-            logFail(lastHeard, "system_intent: " + t.getClass().getSimpleName());
-        }
+        });
+        card.addView(allow, Ui.full());
+        card.addView(Ui.gap(this, 8));
+        Btn3D settings = Ui.btn(this, "افتح إعدادات الصلاحية", Btn3D.OUTLINE);
+        settings.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        card.addView(settings, Ui.full());
+        result.addView(card);
     }
 
     @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == REQ_AUDIO) {
+            if (hasMic()) startListening();
+            else {
+                status.setText("المايك مرفوض — فعّله من الإعدادات عشان الأوامر الصوتية تشتغل.");
+                askMic();
+            }
+        }
+    }
+
+    /**
+     * One recognition attempt with a brand new recognizer. On-device is only used when the
+     * phone really has it; any failure of it falls straight back to the cloud recognizer.
+     */
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req != REQ_SYSTEM_SPEECH) return;
@@ -588,15 +571,126 @@ public class VoiceActivity extends Activity {
         handle(chosen);
     }
 
-    /**
-     * The Google network recognizer is the first and normal choice for ar-EG: it is the one that
-     * works on every phone. On-device recognition is never picked automatically, because phones
-     * without the Arabic offline pack answer with ERROR_LANGUAGE_NOT_SUPPORTED (12) instead of
-     * listening at all.
-     */
-    private SpeechRecognizer makeRecognizer(boolean forceCloud) {
-        onDeviceMode = false;
-        return SpeechRecognizer.createSpeechRecognizer(this);
+
+    private void handle(String text) {
+        lastHeard = text == null ? "" : text.trim();
+        heardView.setText(lastHeard.length() == 0 ? "" : "«" + lastHeard + "»");
+        result.removeAllViews();
+        if (lastHeard.length() == 0) {
+            status.setText("مسمعتش حاجة — جرّب تاني");
+            return;
+        }
+        parsed = LocalParser.parse(lastHeard,
+                LocalParser.appMapFrom(ParamDialog.launcherApps(this)), true).rule;
+        if (parsed == null || parsed.actions.isEmpty()) {
+            Rule guess = LocalParser.bestLibraryMatch(lastHeard);
+            if (guess != null && !guess.actions.isEmpty()) {
+                parsed = guess;
+                fromLibrary = true;
+                showUnderstood();
+                return;
+            }
+            fillRecent();
+            askChat(lastHeard);
+            return;
+        }
+        fromLibrary = false;
+        showUnderstood();
+    }
+
+    private final RecognitionListener listener = new RecognitionListener() {
+        @Override
+        public void onReadyForSpeech(Bundle params) {
+            listeningNow = true;
+            dots.removeCallbacks(dotTick);
+            dots.postDelayed(dotTick, 450);
+            status.setText("بسمعك… اتكلم");
+        }
+
+        @Override
+        public void onBeginningOfSpeech() {
+        }
+
+        @Override
+        public void onRmsChanged(float rmsdB) {
+        }
+
+        @Override
+        public void onBufferReceived(byte[] buffer) {
+        }
+
+        @Override
+        public void onEndOfSpeech() {
+            listeningNow = false;
+            dots.removeCallbacks(dotTick);
+            status.setText("بفهم…");
+        }
+
+        @Override
+        public void onError(int error) {
+            listeningNow = false;
+            dots.removeCallbacks(dotTick);
+            showRecognizerError(error, lastHeard);
+            speak(errorText(error));
+        }
+
+        @Override
+        public void onResults(Bundle results) {
+            listeningNow = false;
+            dots.removeCallbacks(dotTick);
+            ArrayList<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (texts == null || texts.isEmpty()) {
+                status.setText("مسمعتش حاجة  [no_match]");
+                logFail("", "no_match: empty results");
+                speak("مسمعتش حاجة");
+                return;
+            }
+            String chosen = texts.get(0);
+            for (String candidate : texts) {
+                if (candidate == null || candidate.trim().length() == 0) continue;
+                Rule probe = LocalParser.parse(candidate,
+                        LocalParser.appMapFrom(ParamDialog.launcherApps(VoiceActivity.this)), true).rule;
+                if (probe != null && !probe.actions.isEmpty()) {
+                    chosen = candidate;
+                    break;
+                }
+            }
+            handle(chosen);
+        }
+
+        @Override
+        public void onPartialResults(Bundle partial) {
+            ArrayList<String> texts = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (texts != null && !texts.isEmpty()) heardView.setText("«" + texts.get(0) + "»");
+        }
+
+        @Override
+        public void onEvent(int eventType, Bundle params) {
+        }
+    };
+
+    /** Used by the "استخدم شاشة جوجل" button (and by the test). */
+    void useGoogleScreen() {
+        openSystemRecognizer();
+    }
+
+    /** Optional, user-pressed fallback: Google's own speech screen. */
+    private void openSystemRecognizer() {
+        try {
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG");
+            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            i.putExtra(RecognizerIntent.EXTRA_PROMPT, "اتكلم");
+            startActivityForResult(i, REQ_SYSTEM_SPEECH);
+            status.setText("بفتح شاشة الكلام…");
+        } catch (Throwable t) {
+            status.setText("مفيش شاشة كلام على الموبايل ده  [no_speech_screen]");
+            logFail(lastHeard, "no_speech_screen");
+            noRecognizerCard();
+        }
     }
 
     private void logFail(String heard, String reason) {
@@ -713,189 +807,6 @@ public class VoiceActivity extends Activity {
                     android.net.Uri.parse("package:" + getPackageName())));
         } catch (Throwable ignored) {
         }
-    }
-
-    private void askMic() {
-        result.removeAllViews();
-        LinearLayout card = Ui.card(this);
-        boolean blocked = Build.VERSION.SDK_INT >= 23 && !hasMic()
-                && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
-        card.addView(Ui.text(this, blocked ? "المايك مقفول — افتح الصلاحية" : "محتاج صلاحية المايك",
-                15, blocked ? Ui.RED : Ui.GOLD, true));
-        card.addView(Ui.muted(this, blocked
-                ? "الصلاحية مرفوضة نهائي، لازم تفتحها من إعدادات التطبيق: الصلاحيات ← الميكروفون."
-                : "عشان أسمع الأمر الصوتي. الصلاحية بتستخدم في لحظة الكلام بس، ومفيش أي تسجيل بيتحفظ."));
-        if (blocked) {
-            status.setText("المايك مقفول — افتح الصلاحية  [permission_denied]");
-            logFail("", "permission_denied");
-        }
-        card.addView(Ui.gap(this, 10));
-        Btn3D allow = Ui.btn(this, "اسمح بالمايك", Btn3D.PRIMARY);
-        allow.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (Build.VERSION.SDK_INT >= 23) {
-                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
-                }
-            }
-        });
-        card.addView(allow, Ui.full());
-        card.addView(Ui.gap(this, 8));
-        Btn3D settings = Ui.btn(this, "افتح إعدادات الصلاحية", Btn3D.OUTLINE);
-        settings.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                try {
-                    Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            android.net.Uri.parse("package:" + getPackageName()));
-                    startActivity(i);
-                } catch (Throwable ignored) {
-                }
-            }
-        });
-        card.addView(settings, Ui.full());
-        result.addView(card);
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
-        super.onRequestPermissionsResult(code, perms, res);
-        if (code == REQ_AUDIO) {
-            if (hasMic()) startListening();
-            else {
-                status.setText("المايك مرفوض — فعّله من الإعدادات عشان الأوامر الصوتية تشتغل.");
-                askMic();
-            }
-        }
-    }
-
-    private final RecognitionListener listener = new RecognitionListener() {
-        @Override
-        public void onReadyForSpeech(Bundle params) {
-            dots.removeCallbacks(watchdog);
-            listeningNow = true;
-            dots.removeCallbacks(dotTick);
-            dots.postDelayed(dotTick, 450);
-            status.setText("بسمعك… اتكلم");
-        }
-
-        @Override
-        public void onBeginningOfSpeech() {
-        }
-
-        @Override
-        public void onRmsChanged(float rmsdB) {
-        }
-
-        @Override
-        public void onBufferReceived(byte[] buffer) {
-        }
-
-        @Override
-        public void onEndOfSpeech() {
-            listeningNow = false;
-            dots.removeCallbacks(dotTick);
-            status.setText("بفهم…");
-        }
-
-        @Override
-        public void onError(int error) {
-            listeningNow = false;
-            dots.removeCallbacks(dotTick);
-            dots.removeCallbacks(watchdog);
-            if (engineView != null) {
-                engineView.setText("المحرك: " + (onDeviceMode ? "على الموبايل" : "من النت")
-                        + " · آخر حدث: " + errorCode(error));
-            }
-            boolean engineProblem = error == SpeechRecognizer.ERROR_CLIENT
-                    || error == SpeechRecognizer.ERROR_SERVER
-                    || error == 12 || error == 13 || error == 14;
-            if (error == 12 || error == 13 || error == 14) {
-                // language not supported / unavailable / cannot check: this engine cannot do
-                // Arabic at all, so hand over to the system speech screen instead of a dead end
-                if (engineView != null) {
-                    engineView.setText("المحرك: التعرّف العربي مش متاح هنا — بفتح شاشة جوجل");
-                }
-                openSystemRecognizer();
-                return;
-            }
-            if (engineProblem && onDeviceMode) {
-                // the on-device engine has no Arabic: switch to the cloud one once, quietly
-                onDeviceMode = false;
-                dots.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        beginAttempt(true);
-                    }
-                }, 300);
-                return;
-            }
-            showRecognizerError(error, lastHeard);
-        }
-
-        @Override
-        public void onResults(Bundle results) {
-            listeningNow = false;
-            dots.removeCallbacks(dotTick);
-            dots.removeCallbacks(watchdog);
-            ArrayList<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-            if (texts == null || texts.isEmpty()) {
-                status.setText("مسمعتش حاجة  [no_match]");
-                logFail("", "no_match: empty results");
-                return;
-            }
-            // the parser tries each candidate; the first one it understands wins
-            String chosen = texts.get(0);
-            for (String candidate : texts) {
-                if (candidate == null || candidate.trim().length() == 0) continue;
-                Rule probe = LocalParser.parse(candidate,
-                        LocalParser.appMapFrom(ParamDialog.launcherApps(VoiceActivity.this)), true).rule;
-                if (probe != null && !probe.actions.isEmpty()) {
-                    chosen = candidate;
-                    break;
-                }
-            }
-            handle(chosen);
-        }
-
-        @Override
-        public void onPartialResults(Bundle partial) {
-            ArrayList<String> texts = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-            if (texts != null && !texts.isEmpty()) {
-                lastHeard = texts.get(0) == null ? "" : texts.get(0).trim();
-                heardView.setText("«" + lastHeard + "»");
-            }
-        }
-
-        @Override
-        public void onEvent(int eventType, Bundle params) {
-        }
-    };
-
-    private void handle(String text) {
-        lastHeard = text == null ? "" : text.trim();
-        heardView.setText(lastHeard.length() == 0 ? "" : "«" + lastHeard + "»");
-        result.removeAllViews();
-        if (lastHeard.length() == 0) {
-            status.setText("مسمعتش حاجة — جرّب تاني");
-            return;
-        }
-        parsed = LocalParser.parse(lastHeard,
-                LocalParser.appMapFrom(ParamDialog.launcherApps(this)), true).rule;
-        if (parsed == null || parsed.actions.isEmpty()) {
-            Rule guess = LocalParser.bestLibraryMatch(lastHeard);
-            if (guess != null && !guess.actions.isEmpty()) {
-                parsed = guess;
-                fromLibrary = true;
-                showUnderstood();
-                return;
-            }
-            fillRecent();
-            askChat(lastHeard);
-            return;
-        }
-        fromLibrary = false;
-        showUnderstood();
     }
 
     private void showUnderstood() {
@@ -1114,6 +1025,7 @@ public class VoiceActivity extends Activity {
 
     private void showNotUnderstood() {
         status.setText("مش فاهم");
+        speak("مش فاهم، جرّب تقولها بطريقة تانية");
         LinearLayout card = Ui.card(this);
         card.addView(Ui.text(this, "مش فاهم الأمر ده", 15, Ui.RED, true));
         card.addView(Ui.muted(this, "جرّب صيغة تانية، أو قول «شيل الصوت» / «اقفل الواي فاي» / «نوّر الشاشة»."));
