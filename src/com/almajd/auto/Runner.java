@@ -41,12 +41,38 @@ final class Runner {
             }
             if (t.equals("vibrate")) return vibrate(ctx, a.getInt("ms", 500));
             if (t.equals("whatsapp")) return whatsapp(ctx, a.get("number"), a.get("text"));
+            if (t.equals("alarm")) return setAlarm(ctx, a.get("time"));
             return "نوع الإجراء مش معروف: " + t;
         } catch (SecurityException se) {
             return "محتاج صلاحية — افتح صفحة الصلاحيات";
         } catch (Throwable e) {
             return "فشل: " + e.getClass().getSimpleName();
         }
+    }
+
+    /** Opens the system alarm screen pre-filled, so the user taps Save once. */
+    private static String setAlarm(Context c, String time) {
+        String hh = "07";
+        String mm = "00";
+        try {
+            String[] hm = (time == null ? "" : time.trim()).split(":");
+            if (hm.length == 2) {
+                hh = hm[0];
+                mm = hm[1];
+            }
+        } catch (Throwable ignored) {
+        }
+        Intent i = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            i.putExtra(android.provider.AlarmClock.EXTRA_HOUR, Integer.parseInt(hh));
+            i.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, Integer.parseInt(mm));
+        } catch (Throwable ignored) {
+        }
+        i.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false);
+        i.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "أتمتة المجد");
+        c.startActivity(i);
+        return "تم";
     }
 
     private static AudioManager audio(Context c) {

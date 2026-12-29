@@ -14,6 +14,7 @@ import java.util.List;
 /** Talks to the MJD rule-builder function that turns Arabic text into a rule. */
 final class Net {
     static final String ENDPOINT = "https://lqsfohecdodmfmahfbjj.supabase.co/functions/v1/automate";
+    static final String CHAT = "https://lqsfohecdodmfmahfbjj.supabase.co/functions/v1/chat";
     static final String TOKEN = "3ccb8053755726d00f6304e5104fc7f07b0a3518cfc5134c";
 
     static class Result {
@@ -24,7 +25,71 @@ final class Net {
         String note = "";
     }
 
+    static class ChatResult {
+        boolean ok;
+        String reply = "";
+        String error = "";
+        boolean offline;
+    }
+
     private Net() {
+    }
+
+    static ChatResult chat(String text, java.util.List<String[]> history) {
+        ChatResult r = new ChatResult();
+        HttpURLConnection c = null;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("text", text);
+            JSONArray hist = new JSONArray();
+            if (history != null) {
+                for (String[] h : history) {
+                    JSONObject o = new JSONObject();
+                    o.put("role", h[0]);
+                    o.put("text", h[1]);
+                    hist.put(o);
+                }
+            }
+            body.put("history", hist);
+            c = (HttpURLConnection) new URL(CHAT).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(30000);
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setRequestProperty("x-ask-token", TOKEN);
+            c.setDoOutput(true);
+            OutputStream os = c.getOutputStream();
+            os.write(body.toString().getBytes("UTF-8"));
+            os.flush();
+            os.close();
+            int code = c.getResponseCode();
+            InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            String raw = readAll(is);
+            if (code >= 400) {
+                r.error = "السيرفر رفض (" + code + ")";
+                return r;
+            }
+            JSONObject o = new JSONObject(raw);
+            if (!o.optBoolean("ok", false)) {
+                String e = o.optString("error", "");
+                r.offline = "timeout_or_network".equals(e);
+                r.error = r.offline ? "النت واقف" : "مش قادر أرد دلوقتي";
+                return r;
+            }
+            r.reply = o.optString("reply", "").trim();
+            r.ok = r.reply.length() > 0;
+            if (!r.ok) r.error = "رد فاضي";
+            return r;
+        } catch (Throwable t) {
+            r.offline = true;
+            r.error = "النت واقف";
+            return r;
+        } finally {
+            if (c != null) try {
+                c.disconnect();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     static Result build(String text) {

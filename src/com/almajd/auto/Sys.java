@@ -180,6 +180,24 @@ final class Store {
         notifyListeners();
     }
 
+    boolean voiceOn() {
+        return sp.getBoolean("voice_on", false);
+    }
+
+    void setVoiceOn(boolean on) {
+        sp.edit().putBoolean("voice_on", on).apply();
+    }
+
+    /** 0 = always listening, 1 = only while the screen is on. */
+    int voiceMode() {
+        return sp.getInt("voice_mode", 1);
+    }
+
+    void setVoiceMode(int m) {
+        sp.edit().putInt("voice_mode", m).apply();
+        notifyListeners();
+    }
+
     boolean masterOn() {
         return sp.getBoolean("master", true);
     }
@@ -385,6 +403,35 @@ final class Firing {
         } catch (Throwable t) {
             LogStore.add(ctx, "خطأ داخلي", false, one("توقف الأمر: " + t.getClass().getSimpleName()));
         }
+    }
+
+    /** Runs a rule spoken by voice, logging the sentence that was heard. */
+    static String runVoice(Context ctx, Rule r, String heard) {
+        List<String> lines = new ArrayList<String>();
+        if (heard != null && heard.trim().length() > 0) lines.add("سمعت: " + heard.trim());
+        boolean ok = true;
+        int ran = 0;
+        for (Node a : r.actions) {
+            String res;
+            try {
+                res = Runner.run(ctx, a);
+            } catch (Throwable t) {
+                res = "فشل: " + t.getClass().getSimpleName();
+            }
+            if (!"تم".equals(res)) ok = false;
+            lines.add(Specs.describe(a) + " ← " + res);
+            ran++;
+        }
+        if (ran == 0) {
+            lines.add("مفيش إجراء اتفهم");
+            ok = false;
+        }
+        LogStore.add(ctx, "\uD83C\uDFA4 " + (r.name == null || r.name.length() == 0 ? "أمر صوتي" : r.name), ok, lines);
+        try {
+            Store.get(ctx).touch(r);
+        } catch (Throwable ignored) {
+        }
+        return ok ? "تم" : "فيه حاجة ما تمّتش";
     }
 
     static void runOne(Context ctx, Rule r) {

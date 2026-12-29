@@ -174,6 +174,14 @@ public class UiTest {
 
         ActivityController<NlActivity> n = Robolectric.buildActivity(NlActivity.class).setup();
         shot(n.get(), "07_ai_builder");
+
+        ActivityController<VoiceActivity> vc = Robolectric.buildActivity(VoiceActivity.class).setup();
+        shot(vc.get(), "08_voice_command");
+        assertNotNull(findText(vc.get().getWindow().getDecorView(), "أمر صوتي"));
+
+        // the "مجد بيسمع" card on the home screen
+        ActivityController<MainActivity> m2 = Robolectric.buildActivity(MainActivity.class).setup();
+        assertNotNull("voice card missing", findText(m2.get().getWindow().getDecorView(), "مجد بيسمع"));
     }
 
     @Test

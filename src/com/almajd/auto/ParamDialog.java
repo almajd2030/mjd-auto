@@ -1,6 +1,7 @@
 package com.almajd.auto;
 
 import android.app.Activity;
+import android.content.Context;
 import android.app.AlertDialog;
 import android.app.TimePickerDialog;
 import android.content.DialogInterface;
@@ -245,7 +246,7 @@ class ParamDialog {
                 .show();
     }
 
-    static List<String[]> launcherApps(Activity a) {
+    static List<String[]> launcherApps(Context a) {
         List<String[]> out = new ArrayList<String[]>();
         try {
             PackageManager pm = a.getPackageManager();

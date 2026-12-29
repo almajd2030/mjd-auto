@@ -10,6 +10,19 @@ import java.util.Map;
  * Rule-based on purpose: it must never stop working when the model is unreachable.
  */
 final class LocalParser {
+
+    /** «يا مجد» (and bare «مجد») is the wake word for hands-free listening. */
+    static boolean hasWakeWord(String norm) {
+        return norm.contains("يا مجد") || norm.startsWith("مجد ") || norm.equals("مجد")
+                || norm.contains("ي مجد") || norm.contains("يامجد");
+    }
+
+    static String stripWakeWord(String norm) {
+        String s = norm;
+        s = s.replace("يا مجد", " ").replace("يامجد", " ").replace("ي مجد", " ");
+        if (s.trim().startsWith("مجد")) s = s.trim().substring(3);
+        return s.trim();
+    }
     private LocalParser() {
     }
 
@@ -77,6 +90,17 @@ final class LocalParser {
     }
 
     /** "8:30" / "الساعة 8" / "8 ص" -> "HH:mm" or "" */
+    /** Spoken Egyptian hour words, e.g. «حط المنبه سبعة» -> 7. */
+    static int hourWord(String s) {
+        String[][] w = {
+                {"حداشر", "11"}, {"اتناشر", "12"}, {"اثناشر", "12"}, {"عشره", "10"},
+                {"سبعه", "7"}, {"سبعة", "7"}, {"تمانيه", "8"}, {"ثمانيه", "8"}, {"تسعه", "9"},
+                {"سته", "6"}, {"خمسه", "5"}, {"اربعه", "4"}, {"أربعه", "4"}, {"تلاته", "3"}, {"ثلاثه", "3"},
+                {"اتنين", "2"}, {"اثنين", "2"}, {"واحده", "1"}};
+        for (String[] x : w) if (s.contains(x[0])) return Integer.parseInt(x[1]);
+        return -1;
+    }
+
     static String timeOf(String s) {
         java.util.regex.Matcher m = java.util.regex.Pattern
                 .compile("(\\d{1,2})\\s*[:.]\\s*(\\d{2})").matcher(s);
@@ -90,6 +114,8 @@ final class LocalParser {
             int h = Integer.parseInt(m.group(1));
             if (h <= 23) return TimeUtil.two(h) + ":00";
         }
+        int word = hourWord(s);
+        if (word > 0) return TimeUtil.two(word) + ":00";
         m = java.util.regex.Pattern.compile("(\\d{1,2})\\s*(ص|م)").matcher(s);
         if (m.find()) {
             int h = Integer.parseInt(m.group(1));
@@ -156,6 +182,11 @@ final class LocalParser {
      * @param apps  installed app labels -> package names (may be null)
      */
     static Out parse(String text, Map<String, String> apps) {
+        return parse(text, apps, false);
+    }
+
+    /** @param allowNoTrigger true for spoken commands like "اقفل الواي فاي" */
+    static Out parse(String text, Map<String, String> apps, boolean allowNoTrigger) {
         Out out = new Out();
         String s = norm(text);
         if (s.length() < 3) return out;
@@ -229,6 +260,46 @@ final class LocalParser {
         if (has(s, "اعاده تشغيل", "ريستارت")) triggers.add(new Node("boot"));
 
         // ---------- actions ----------
+        // imperative spoken commands (no trigger needed)
+        boolean wifiWord = has(s, "واي فاي", "وايفاي", "wifi", "الشبكه", "شبكه");
+        boolean btWord = has(s, "بلوتوث");
+        boolean closeWord = has(s, "اقفل", "قفل", "اطفي", "طفّي", "اقطع", "فصل");
+        boolean openWord = has(s, "افتح", "افتحلي", "شغل", "شغّل", "وصل", "فعّل");
+        if (wifiWord && closeWord && !has(s, "لما")) {
+            actions.add(new Node("wifi").set("state", "off"));
+        } else if (wifiWord && openWord && !has(s, "لما")) {
+            actions.add(new Node("wifi").set("state", "on"));
+        }
+        if (btWord && closeWord && !has(s, "لما")) {
+            actions.add(new Node("bt").set("state", "off"));
+        } else if (btWord && openWord && !has(s, "لما")) {
+            actions.add(new Node("bt").set("state", "on"));
+        }
+        if (has(s, "شيل الصوت", "اقفل الصوت", "من غير صوت", "اسكت", "صامت", "على الصامت")) {
+            actions.add(new Node("ringer").set("mode", "silent"));
+        } else if (has(s, "اهتزاز", "فايبريت", "هز بس")) {
+            actions.add(new Node("ringer").set("mode", "vibrate"));
+        } else if (has(s, "رجّع الصوت", "رجع الصوت", "شغل الرنين", "عادي")) {
+            actions.add(new Node("ringer").set("mode", "normal"));
+        }
+        if (has(s, "على الاخر", "ع الاخر", "اخر حاجه", "اقصى صوت", "اعلى صوت")) {
+            actions.add(new Node("volume").set("stream", "media").set("percent", "100"));
+        } else if (has(s, "وصي الصوت", "علي الصوت", "زود الصوت", "علي شويه")) {
+            actions.add(new Node("volume").set("stream", "media").set("percent", "80"));
+        } else if (has(s, "هدي", "وطي الصوت", "نزل الصوت", "هدي الصوت")) {
+            actions.add(new Node("volume").set("stream", "media").set("percent", "30"));
+        }
+        if (has(s, "نور", "نوّر", "نور الشاشه", "خلي الشاشه نور")) {
+            actions.add(new Node("brightness").set("percent", "100"));
+        }
+        if (has(s, "الاذكار", "اذكار", "اقرا الاذكار")) {
+            actions.add(new Node("speak").set("text", "سبحان الله والحمد لله ولا إله إلا الله والله أكبر"));
+        }
+        if (has(s, "المنبه", "منبه", "نبهني")) {
+            String at = timeOf(s);
+            if (at.length() > 0) actions.add(new Node("alarm").set("time", at));
+        }
+
         if (has(s, "صامت", "اسكت", "مكتوم")) actions.add(new Node("ringer").set("mode", "silent"));
         else if (has(s, "اهتزاز", "فايبريت")) actions.add(new Node("ringer").set("mode", "vibrate"));
         else if (has(s, "عادي", "رجع الصوت", "شغل الرنين", "صوت عالي")) actions.add(new Node("ringer").set("mode", "normal"));
@@ -315,7 +386,8 @@ final class LocalParser {
             constraints.add(new Node("battery_min").set("percent", battMin.group(1)));
         }
 
-        if (triggers.isEmpty() || actions.isEmpty()) return out;
+        if (actions.isEmpty()) return out;
+        if (triggers.isEmpty() && !allowNoTrigger) return out;
 
         Rule r = new Rule("");
         r.triggers = triggers;

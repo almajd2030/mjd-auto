@@ -178,6 +178,8 @@ public class MainActivity extends Activity {
     // ---------------- rules ----------------
 
     private void buildRules() {
+        content.addView(voiceCard());
+        content.addView(Ui.gap(this, 12));
         content.addView(setupCard());
         content.addView(Ui.gap(this, 12));
 
@@ -232,6 +234,80 @@ public class MainActivity extends Activity {
         }
         content.addView(Ui.gap(this, 6));
         content.addView(prayerCard());
+    }
+
+    private View voiceCard() {
+        final LinearLayout card = Ui.card(this);
+        card.setBackground(Ui.bgStroke(0xFF101722, 0xFF2C4A6B, this, 18, 1));
+        LinearLayout top = Ui.hbox(this);
+        top.addView(Ui.text(this, "مجد بيسمع", 15, Ui.GOLD, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final Switch sw = new Switch(this);
+        sw.setChecked(Store.get(this).voiceOn() && VoiceService.running);
+        sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                if (on) {
+                    if (Build.VERSION.SDK_INT >= 23
+                            && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                            != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9003);
+                        b.setChecked(false);
+                        return;
+                    }
+                    VoiceService.start(MainActivity.this);
+                    Ui.toast(MainActivity.this, "قل «يا مجد» وأنا أرد");
+                } else {
+                    VoiceService.stop(MainActivity.this);
+                }
+                rebuild();
+            }
+        });
+        top.addView(sw);
+        card.addView(top);
+        card.addView(Ui.muted(this, "قول «يا مجد» + أمرك أو سؤالك، وأنا أنفّذ أو أرد بصوت. الأوامر المحلية شغالة من غير نت."));
+        card.addView(Ui.gap(this, 8));
+        LinearLayout modes = Ui.hbox(this);
+        final int mode = Store.get(this).voiceMode();
+        Btn3D always = Ui.btn(this, "دايم", mode == 0 ? Btn3D.PRIMARY : Btn3D.OUTLINE);
+        always.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Store.get(MainActivity.this).setVoiceMode(0);
+                if (VoiceService.running) VoiceService.start(MainActivity.this);
+                rebuild();
+            }
+        });
+        Btn3D screen = Ui.btn(this, "لما الشاشة مفتوحة", mode == 1 ? Btn3D.PRIMARY : Btn3D.OUTLINE);
+        screen.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Store.get(MainActivity.this).setVoiceMode(1);
+                if (VoiceService.running) VoiceService.start(MainActivity.this);
+                rebuild();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.leftMargin = Ui.dp(this, 4);
+        lp.rightMargin = Ui.dp(this, 4);
+        modes.addView(always, new LinearLayout.LayoutParams(lp));
+        modes.addView(screen, new LinearLayout.LayoutParams(lp));
+        card.addView(modes);
+        card.addView(Ui.gap(this, 6));
+        card.addView(Ui.muted(this, mode == 0
+                ? "الاستماع الدايم بياخد تقريبًا ٤–٨٪ من البطارية في الساعة، وعشان ما يتقفلش لازم استثناء البطارية."
+                : "بيسمع بس لما الشاشة مفتوحة — أقل استهلاك للبطارية، وبيرجع لوحده أول ما تفتح الشاشة."));
+        card.addView(Ui.gap(this, 8));
+        Btn3D open = Ui.btn(this, "🎤  افتح الأمر الصوتي", Btn3D.OUTLINE);
+        open.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, VoiceActivity.class));
+            }
+        });
+        card.addView(open, Ui.full());
+        return card;
     }
 
     private View prayerCard() {

@@ -196,7 +196,7 @@ public class TestMain {
 
         // ---- catalogue ----
         eq("specs: trigger count", Specs.TRIGGERS.size(), 17);
-        eq("specs: action count", Specs.ACTIONS.size(), 12);
+        eq("specs: action count", Specs.ACTIONS.size(), 13);
         eq("specs: constraint count", Specs.CONSTRAINTS.size(), 6);
         int described = 0;
         for (Spec s : Specs.TRIGGERS) {
@@ -391,6 +391,25 @@ public class TestMain {
         boolean anyPrayer = false;
         for (Rule r : Recipes.all()) if (r.usesTrigger("prayer") || r.usesTrigger("prayer_before")) anyPrayer = true;
         ok("prayer: library uses computed prayer triggers", anyPrayer);
+
+        // ---------- voice ----------
+        ok("voice: wake word recognised", LocalParser.hasWakeWord(LocalParser.norm("يا مجد اقفل الواي فاي")));
+        ok("voice: bare مجد recognised", LocalParser.hasWakeWord(LocalParser.norm("مجد")));
+        ok("voice: ordinary sentence is not a wake word",
+                !LocalParser.hasWakeWord(LocalParser.norm("الجو حلو النهاردة")));
+        eq("voice: wake word stripped",
+                LocalParser.stripWakeWord(LocalParser.norm("يا مجد اقفل الواي فاي")), "اقفل الواي فاي");
+        eq("voice: wake word stripped, bare",
+                LocalParser.stripWakeWord(LocalParser.norm("مجد شيل الصوت")), "شيل الصوت");
+        LocalParser.Out v1 = LocalParser.parse("اقفل الواي فاي", new java.util.HashMap<String,String>(), true);
+        ok("voice: imperative wifi command parses", v1.rule != null && !v1.rule.actions.isEmpty());
+        LocalParser.Out v2 = LocalParser.parse("شيل الصوت", new java.util.HashMap<String,String>(), true);
+        ok("voice: imperative silent parses", v2.rule != null && !v2.rule.actions.isEmpty());
+        LocalParser.Out v3 = LocalParser.parse("حط المنبه سبعة", new java.util.HashMap<String,String>(), true);
+        ok("voice: set alarm parses", v3.rule != null && !v3.rule.actions.isEmpty());
+        LocalParser.Out v4 = LocalParser.parse("الجو عامل ايه النهاردة", new java.util.HashMap<String,String>(), true);
+        ok("voice: small talk is not a command", v4.rule == null || v4.rule.actions.isEmpty());
+        eq("voice: alarm described", Specs.describe(new Node("alarm").set("time", "07:00")), "منبه الساعة 7:00 ص");
 
         System.out.println();
         System.out.println("RESULT: " + pass + " passed, " + fail + " failed");

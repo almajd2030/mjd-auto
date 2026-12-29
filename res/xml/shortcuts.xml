@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_tile"
+        android:shortcutId="voice_now"
+        android:shortcutLongLabel="@string/voice_shortcut_long"
+        android:shortcutShortLabel="@string/voice_shortcut_short">
+        <intent
+            android:action="com.almajd.auto.VOICE"
+            android:targetClass="com.almajd.auto.VoiceActivity"
+            android:targetPackage="com.almajd.auto" />
+    </shortcut>
+</shortcuts>
