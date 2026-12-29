@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -36,6 +37,8 @@ public class VoiceActivity extends Activity {
     private Btn3D micBtn;
     private SpeechRecognizer recognizer;
     private String lastHeard = "";
+    private TextToSpeech tts;
+    private final List<String[]> history = new ArrayList<String[]>();
     private Switch hfSwitch;
     private TextView hfState;
     private LinearLayout recentBox;
@@ -366,18 +369,20 @@ public class VoiceActivity extends Activity {
         for (LogStore.Entry e : LogStore.all(this)) {
             if (e.ruleName == null || !e.ruleName.startsWith("\uD83C\uDFA4")) continue;
             String said = "";
+            boolean chatReply = false;
             for (String line : e.lines) {
-                if (line.startsWith("سمعت:")) {
+                if (line.startsWith("سمعت:") && said.length() == 0) {
                     said = line.substring(line.indexOf(':') + 1).trim();
-                    break;
                 }
+                if (line.startsWith("رد:")) chatReply = true;
             }
             if (said.length() == 0) continue;
             LinearLayout row = Ui.hbox(this);
             row.addView(Ui.text(this, said, 13, Ui.TEXT, false),
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView verdict = Ui.text(this, e.ok ? "نفّذ" : "مش فاهم", 12,
-                    e.ok ? Ui.GREEN : Ui.RED, true);
+            String verdictText = chatReply ? "رد" : (e.ok ? "نفّذ" : "مش فاهم");
+            TextView verdict = Ui.text(this, verdictText, 12,
+                    (chatReply || e.ok) ? Ui.GREEN : Ui.RED, true);
             LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             vlp.rightMargin = Ui.dp(this, 8);
@@ -544,7 +549,7 @@ public class VoiceActivity extends Activity {
                 LocalParser.appMapFrom(ParamDialog.launcherApps(this)), true).rule;
         if (parsed == null || parsed.actions.isEmpty()) {
             fillRecent();
-            showNotUnderstood();
+            askChat(lastHeard);
             return;
         }
         showUnderstood();
@@ -602,6 +607,119 @@ public class VoiceActivity extends Activity {
         row.addView(again, new LinearLayout.LayoutParams(lp));
         row.addView(shortcut, new LinearLayout.LayoutParams(lp));
         result.addView(row);
+    }
+
+    // ---------------- talking back: chat function + Arabic TTS ----------------
+
+    private void initTts() {
+        if (tts != null) return;
+        try {
+            tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
+                @Override
+                public void onInit(int state) {
+                    try {
+                        if (tts.setLanguage(new Locale("ar", "EG")) != TextToSpeech.LANG_AVAILABLE) {
+                            tts.setLanguage(new Locale("ar", "SA"));
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void speak(String text) {
+        if (text == null || text.trim().length() == 0) return;
+        initTts();
+        try {
+            if (tts != null) {
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mjd-voice");
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void stopSpeaking() {
+        try {
+            if (tts != null) tts.stop();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Not a command: ask the chat function and answer out loud. */
+    private void askChat(final String said) {
+        status.setText("برد عليك…");
+        result.removeAllViews();
+        LinearLayout card = Ui.card(this);
+        card.addView(bubble("إنت: " + said, false));
+        final TextView thinking = Ui.muted(this, "بفكر…");
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = Ui.dp(this, 8);
+        card.addView(thinking, tlp);
+        result.addView(card);
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final Net.ChatResult r = Net.chat(said, history);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        thinking.setVisibility(View.GONE);
+                        if (r.ok) {
+                            history.add(new String[]{"user", said});
+                            history.add(new String[]{"model", r.reply});
+                            while (history.size() > 6) history.remove(0);
+                            ((LinearLayout) thinking.getParent()).addView(bubble("مجد: " + r.reply, true));
+                            speak(r.reply);
+                            status.setText("ردّيت ✓ — اتسجّل في السجل");
+                            LogStore.add(VoiceActivity.this, "\uD83C\uDFA4 " + said, true,
+                                    java.util.Arrays.asList("سمعت: " + said, "رد: " + r.reply));
+                            fillRecent();
+                            showAgain();
+                            addStopButton();
+                        } else if (r.offline) {
+                            speak("النت واقف");
+                            status.setText("النت واقف");
+                            showOffline(said);
+                        } else {
+                            status.setText(r.error);
+                            showNotUnderstood();
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void addStopButton() {
+        Btn3D stop = Ui.btn(this, "⏹  اقطع", Btn3D.OUTLINE);
+        stop.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                stopSpeaking();
+                status.setText("وقفت الكلام");
+            }
+        });
+        result.addView(stop, Ui.full());
+    }
+
+    private void showOffline(final String said) {
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.text(this, "النت واقف", 15, Ui.RED, true));
+        card.addView(Ui.muted(this, "السؤال ده محتاج نت. الأوامر المحلية شغالة عادي من غير نت."));
+        card.addView(Ui.gap(this, 8));
+        Btn3D retry = Ui.btn(this, "جرّب تاني", Btn3D.PRIMARY);
+        retry.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                askChat(said);
+            }
+        });
+        card.addView(retry, Ui.full());
+        result.addView(card);
     }
 
     private void showNotUnderstood() {
@@ -684,6 +802,14 @@ public class VoiceActivity extends Activity {
     protected void onDestroy() {
         listeningNow = false;
         dots.removeCallbacks(dotTick);
+        stopSpeaking();
+        try {
+            if (tts != null) {
+                tts.shutdown();
+                tts = null;
+            }
+        } catch (Throwable ignored) {
+        }
         try {
             if (recognizer != null) {
                 recognizer.destroy();

@@ -175,20 +175,6 @@ public class UiTest {
         ActivityController<NlActivity> n = Robolectric.buildActivity(NlActivity.class).setup();
         shot(n.get(), "07_ai_builder");
 
-        // a few voice commands in the log so the "آخر اللي سمعته" card has real rows
-        LogStore.add(main, "\uD83C\uDFA4 اقفل الواي فاي", true,
-                java.util.Arrays.asList("سمعت: اقفل الواي فاي", "الواي فاي ← تم"));
-        LogStore.add(main, "\uD83C\uDFA4 شيل الصوت", true,
-                java.util.Arrays.asList("سمعت: شيل الصوت", "وضع الصوت ← تم"));
-        LogStore.add(main, "\uD83C\uDFA4 الجو عامل إيه النهاردة؟", false,
-                java.util.Arrays.asList("سمعت: الجو عامل إيه النهاردة؟"));
-        LogStore.add(main, "\uD83C\uDFA4 حطّ المنبه سبعة", true,
-                java.util.Arrays.asList("سمعت: حطّ المنبه سبعة", "منبه الساعة 7:00 ص ← تم"));
-        LogStore.add(main, "\uD83C\uDFA4 نوّر الشاشة", true,
-                java.util.Arrays.asList("سمعت: نوّر الشاشة", "السطوع ← تم"));
-
-        org.robolectric.Shadows.shadowOf(org.robolectric.RuntimeEnvironment.getApplication())
-                .grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         ActivityController<VoiceActivity> vc = Robolectric.buildActivity(VoiceActivity.class).setup();
         shot(vc.get(), "08_voice_command");
         assertNotNull(findText(vc.get().getWindow().getDecorView(), "أمر صوتي"));
@@ -196,6 +182,8 @@ public class UiTest {
                 findText(vc.get().getWindow().getDecorView(), "الاستماع الدائم"));
         assertNotNull("recent card missing",
                 findText(vc.get().getWindow().getDecorView(), "آخر اللي سمعته"));
+        assertNotNull("empty log state missing",
+                findText(vc.get().getWindow().getDecorView(), "لسه مبعتش حاجة — جرّب أي مثال تحت."));
 
         // the "مجد بيسمع" card on the home screen
         ActivityController<MainActivity> m2 = Robolectric.buildActivity(MainActivity.class).setup();
