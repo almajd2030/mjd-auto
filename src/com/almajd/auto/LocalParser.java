@@ -65,11 +65,35 @@ final class LocalParser {
                 sb.append(Character.toLowerCase(c));
             }
         }
-        return sb.toString().replaceAll("\\s+", " ").trim();
+        String out = sb.toString();
+        out = out.replace('؟', ' ').replace('?', ' ').replace('!', ' ').replace('،', ' ')
+                .replace(',', ' ').replace('.', ' ').replace('؛', ' ').replace(':', ' ');
+        return out.replaceAll("\\s+", " ").trim();
     }
 
     static boolean has(String s, String... words) {
-        for (String w : words) if (s.contains(w)) return true;
+        for (String w : words) {
+            if (s.contains(w)) return true;
+            // speech recognition slips one letter now and then: allow it on long words
+            if (w.length() >= 5 && nearContains(s, w)) return true;
+        }
+        return false;
+    }
+
+    /** True when a whole word of s differs from w (one word, 5+ letters) in at most one letter. */
+    static boolean nearContains(String s, String w) {
+        if (w.indexOf(' ') >= 0) return false;
+        int n = w.length();
+        if (n < 5) return false;
+        for (int i = 0; i + n <= s.length(); i++) {
+            if (i > 0 && s.charAt(i - 1) != ' ') continue;
+            if (i + n < s.length() && s.charAt(i + n) != ' ') continue;
+            int diff = 0;
+            for (int j = 0; j < n && diff <= 1; j++) {
+                if (s.charAt(i + j) != w.charAt(j)) diff++;
+            }
+            if (diff <= 1) return true;
+        }
         return false;
     }
 
@@ -263,8 +287,10 @@ final class LocalParser {
         // imperative spoken commands (no trigger needed)
         boolean wifiWord = has(s, "واي فاي", "وايفاي", "wifi", "الشبكه", "شبكه");
         boolean btWord = has(s, "بلوتوث");
-        boolean closeWord = has(s, "اقفل", "قفل", "اطفي", "طفّي", "اقطع", "فصل");
-        boolean openWord = has(s, "افتح", "افتحلي", "شغل", "شغّل", "وصل", "فعّل");
+        boolean closeWord = has(s, "اقفل", "قفل", "اقفلي", "اطفي", "طفّي", "طفي", "اقطع", "فصل",
+                "شيل", "بطل", "عطل", "اوقف", "وقّف", "الغي");
+        boolean openWord = has(s, "افتح", "افتحلي", "فتح", "شغل", "شغّل", "وصل", "وصّل", "ركب",
+                "ركّب", "فعّل", "فعل");
         if (wifiWord && closeWord && !has(s, "لما")) {
             actions.add(new Node("wifi").set("state", "off"));
         } else if (wifiWord && openWord && !has(s, "لما")) {

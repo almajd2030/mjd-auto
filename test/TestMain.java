@@ -411,6 +411,23 @@ public class TestMain {
         ok("voice: small talk is not a command", v4.rule == null || v4.rule.actions.isEmpty());
         eq("voice: alarm described", Specs.describe(new Node("alarm").set("time", "07:00")), "منبه الساعة 7:00 ص");
 
+        // ---------- Egyptian verb variants ----------
+        ok("voice: «قفل الواي فاي»", LocalParser.parse("قفل الواي فاي",
+                new java.util.HashMap<String,String>(), true).rule != null);
+        ok("voice: «اطفي الواي فاي»", LocalParser.parse("اطفي الواي فاي",
+                new java.util.HashMap<String,String>(), true).rule != null);
+        ok("voice: «شيل الواي فاي»", LocalParser.parse("شيل الواي فاي",
+                new java.util.HashMap<String,String>(), true).rule != null);
+        ok("voice: «بطل البلوتوث»", LocalParser.parse("بطل البلوتوث",
+                new java.util.HashMap<String,String>(), true).rule != null);
+        ok("voice: «شغل البلوتوث»", LocalParser.parse("شغل البلوتوث",
+                new java.util.HashMap<String,String>(), true).rule != null);
+        ok("voice: «وصّل البلوتوث»", LocalParser.parse("وصّل البلوتوث",
+                new java.util.HashMap<String,String>(), true).rule != null);
+        eq("voice: punctuation stripped", LocalParser.norm("اقفل الواي فاي؟!"), "اقفل الواي فاي");
+        ok("voice: one-letter slip tolerated", LocalParser.nearContains("وصل البلوتوس", "البلوتوث"));
+        ok("voice: fuzzy does not cross word gaps", !LocalParser.nearContains("خلي الصوت عالي", "علي الصوت"));
+
         // ---------- streaming sentences ----------
         eq("stream: sentence cut at full stop", Net.sentenceCut("تمام كده. وبعدين"), 9);
         ok("stream: no cut inside a short fragment", Net.sentenceCut("تمام") < 0);

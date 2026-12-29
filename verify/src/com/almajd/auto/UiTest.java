@@ -185,6 +185,12 @@ public class UiTest {
         assertNotNull("empty log state missing",
                 findText(vc.get().getWindow().getDecorView(), "لسه مبعتش حاجة — جرّب أي مثال تحت."));
 
+        // the failure screen: what was heard plus the real reason
+        vc.get().showRecognizerError(android.speech.SpeechRecognizer.ERROR_NO_MATCH, "اقفل الواي فاي");
+        shot(vc.get(), "09_voice_error");
+        assertNotNull(findText(vc.get().getWindow().getDecorView(), "سمعتك بس مش فاهم الكلام"));
+        assertNotNull(findText(vc.get().getWindow().getDecorView(), "اللي سمعته: «اقفل الواي فاي»"));
+
         // the "مجد بيسمع" card on the home screen
         ActivityController<MainActivity> m2 = Robolectric.buildActivity(MainActivity.class).setup();
         assertNotNull("voice card missing", findText(m2.get().getWindow().getDecorView(), "مجد بيسمع"));

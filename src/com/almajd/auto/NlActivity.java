@@ -139,6 +139,131 @@ public class NlActivity extends Activity {
         return null;
     }
 
+    private android.speech.tts.TextToSpeech tts;
+    private final java.util.List<String[]> history = new java.util.ArrayList<String[]>();
+
+    private void speak(String text) {
+        if (text == null || text.trim().length() == 0) return;
+        try {
+            if (tts == null) {
+                tts = new android.speech.tts.TextToSpeech(this,
+                        new android.speech.tts.TextToSpeech.OnInitListener() {
+                            @Override
+                            public void onInit(int state) {
+                                try {
+                                    if (tts.setLanguage(new java.util.Locale("ar", "EG"))
+                                            != android.speech.tts.TextToSpeech.LANG_AVAILABLE) {
+                                        tts.setLanguage(new java.util.Locale("ar", "SA"));
+                                    }
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        });
+            }
+            tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_ADD, null,
+                    "nl-" + System.nanoTime());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Not a command: answer it like a conversation, out loud, and keep the words on screen. */
+    private void askChat(final String said) {
+        result.removeAllViews();
+        final LinearLayout card = Ui.card(this);
+        card.addView(Ui.text(this, "اللي كتبته", 13, Ui.GOLD, true));
+        card.addView(Ui.text(this, said, 15, Ui.TEXT, false));
+        final TextView thinking = Ui.muted(this, "بفكر…");
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = Ui.dp(this, 10);
+        card.addView(thinking, tlp);
+        final TextView replyView = Ui.text(this, "", 14, Ui.TEXT, false);
+        final StringBuilder shown = new StringBuilder();
+        final boolean[] started = {false};
+        result.addView(card);
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Net.ChatResult r = Net.chatStream(said, history, new Net.SentenceSink() {
+                    @Override
+                    public void onSentence(final String sentence) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                thinking.setVisibility(View.GONE);
+                                if (!started[0]) {
+                                    started[0] = true;
+                                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                                    lp.topMargin = Ui.dp(NlActivity.this, 10);
+                                    card.addView(replyView, lp);
+                                }
+                                shown.append(sentence).append(" ");
+                                replyView.setText("مجد: " + shown.toString().trim());
+                            }
+                        });
+                        speak(sentence);
+                    }
+                });
+                final Net.ChatResult res = r;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        thinking.setVisibility(View.GONE);
+                        if (res.ok) {
+                            history.add(new String[]{"user", said});
+                            history.add(new String[]{"model", res.reply});
+                            while (history.size() > 4) history.remove(0);
+                            if (!started[0]) {
+                                card.addView(Ui.text(NlActivity.this, "مجد: " + res.reply, 14,
+                                        Ui.TEXT, false));
+                                speak(res.reply);
+                            }
+                            LogStore.add(NlActivity.this, "\uD83D\uDCAC " + said, true,
+                                    java.util.Arrays.asList("كتبت: " + said, "رد: " + res.reply));
+                            Btn3D again = Ui.btn(NlActivity.this, "اسأل سؤال تاني", Btn3D.OUTLINE);
+                            again.setOnClickListener(new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    input.setText("");
+                                    input.requestFocus();
+                                }
+                            });
+                            result.addView(again, Ui.full());
+                        } else {
+                            LogStore.add(NlActivity.this, "\uD83D\uDCAC " + said, false,
+                                    java.util.Arrays.asList("كتبت: " + said, "خطأ: " + res.error));
+                            LinearLayout err = Ui.card(NlActivity.this);
+                            err.addView(Ui.text(NlActivity.this, "مش عارف أحوّله", 15, Ui.RED, true));
+                            err.addView(Ui.muted(NlActivity.this, res.error));
+                            err.addView(Ui.gap(NlActivity.this, 10));
+                            Btn3D retry = Ui.btn(NlActivity.this, "جرّب تاني", Btn3D.PRIMARY);
+                            retry.setOnClickListener(new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    askChat(said);
+                                }
+                            });
+                            err.addView(retry, Ui.full());
+                            err.addView(Ui.gap(NlActivity.this, 8));
+                            Btn3D manual = Ui.btn(NlActivity.this, "ابنيه بنفسك", Btn3D.OUTLINE);
+                            manual.setOnClickListener(new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    startActivity(new Intent(NlActivity.this, RuleEditActivity.class));
+                                }
+                            });
+                            err.addView(manual, Ui.full());
+                            result.addView(err);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
     private void run() {
         final String text = input.getText().toString().trim();
         if (text.length() < 3) {
@@ -176,23 +301,12 @@ public class NlActivity extends Activity {
     }
 
     private void showResult(final Net.Result r) {
-        result.removeAllViews();
         if (!r.ok) {
-            LinearLayout card = Ui.card(this);
-            card.addView(Ui.text(this, "مش عارف أحوّله", 15, Ui.RED, true));
-            card.addView(Ui.muted(this, r.error));
-            card.addView(Ui.gap(this, 10));
-            Btn3D manual = Ui.btn(this, "ابنيه بنفسك", Btn3D.OUTLINE);
-            manual.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    startActivity(new Intent(NlActivity.this, RuleEditActivity.class));
-                }
-            });
-            card.addView(manual, Ui.full());
-            result.addView(card);
+            // not a rule: it is probably a question, so answer it
+            askChat(input.getText().toString().trim());
             return;
         }
+        result.removeAllViews();
         parsed = r.rule;
         if (parsed.name == null || parsed.name.trim().length() == 0) {
             parsed.name = Preview.shortTrigger(parsed);

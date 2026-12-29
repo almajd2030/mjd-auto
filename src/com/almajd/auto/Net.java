@@ -50,6 +50,22 @@ final class Net {
         }
     }
 
+    /** Arabic text plus the raw server code, so a failure is never a mystery. */
+    static String explain(String code, int http) {
+        String c = code == null ? "" : code;
+        String ar;
+        if (c.equals("forbidden")) ar = "التوكن مش مطابق";
+        else if (c.equals("rate_limited")) ar = "عدّيت حد الطلبات في الساعة";
+        else if (c.equals("busy")) ar = "الموديل مشغول";
+        else if (c.equals("bad_text")) ar = "النص مش مقبول";
+        else if (c.equals("upstream_error")) ar = "خطأ من الموديل";
+        else if (c.equals("timeout_or_network")) ar = "الرد اتأخر";
+        else if (c.equals("server_misconfigured")) ar = "إعداد السيرفر ناقص";
+        else if (c.equals("origin_not_allowed")) ar = "الأصل مش مسموح";
+        else ar = "خطأ من السيرفر";
+        return ar + " [" + (c.length() == 0 ? "http_" + http : c) + "]";
+    }
+
     interface SentenceSink {
         void onSentence(String sentence);
     }
@@ -86,8 +102,14 @@ final class Net {
             os.close();
             int code = c.getResponseCode();
             if (code >= 400) {
-                readAll(c.getErrorStream());
-                r.error = "السيرفر رفض (" + code + ")";
+                String errBody = readAll(c.getErrorStream());
+                String ec = "";
+                try {
+                    ec = new JSONObject(errBody).optString("error", "");
+                } catch (Throwable ignored) {
+                }
+                r.error = explain(ec, code);
+                r.offline = "timeout_or_network".equals(ec);
                 return r;
             }
             rd = new java.io.InputStreamReader(c.getInputStream(), "UTF-8");
@@ -113,7 +135,7 @@ final class Net {
             return r;
         } catch (Throwable t) {
             r.offline = true;
-            r.error = "النت واقف";
+            r.error = "النت واقف [network]";
             return r;
         } finally {
             if (rd != null) try {
@@ -179,14 +201,20 @@ final class Net {
             InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
             String raw = readAll(is);
             if (code >= 400) {
-                r.error = "السيرفر رفض (" + code + ")";
+                String ec = "";
+                try {
+                    ec = new JSONObject(raw).optString("error", "");
+                } catch (Throwable ignored) {
+                }
+                r.error = explain(ec, code);
+                r.offline = "timeout_or_network".equals(ec);
                 return r;
             }
             JSONObject o = new JSONObject(raw);
             if (!o.optBoolean("ok", false)) {
                 String e = o.optString("error", "");
                 r.offline = "timeout_or_network".equals(e);
-                r.error = r.offline ? "النت واقف" : "مش قادر أرد دلوقتي";
+                r.error = r.offline ? "النت واقف [timeout_or_network]" : explain(e, 200);
                 return r;
             }
             r.reply = o.optString("reply", "").trim();
