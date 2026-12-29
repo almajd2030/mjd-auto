@@ -196,7 +196,7 @@ public class TestMain {
 
         // ---- catalogue ----
         eq("specs: trigger count", Specs.TRIGGERS.size(), 17);
-        eq("specs: action count", Specs.ACTIONS.size(), 13);
+        eq("specs: action count", Specs.ACTIONS.size(), 14);
         eq("specs: constraint count", Specs.CONSTRAINTS.size(), 6);
         int described = 0;
         for (Spec s : Specs.TRIGGERS) {
@@ -427,6 +427,22 @@ public class TestMain {
         eq("voice: punctuation stripped", LocalParser.norm("اقفل الواي فاي؟!"), "اقفل الواي فاي");
         ok("voice: one-letter slip tolerated", LocalParser.nearContains("وصل البلوتوس", "البلوتوث"));
         ok("voice: fuzzy does not cross word gaps", !LocalParser.nearContains("خلي الصوت عالي", "علي الصوت"));
+
+        // ---------- the ten core voice commands, end to end ----------
+        String[] core = {"اقفل الواي فاي", "افتح الواي فاي", "شيل الصوت", "وصي الصوت", "هدي الصوت",
+                "نور الشاشة", "حط المنبه سبعة", "اقرا الاذكار", "مواقيت الصلاة", "اقفل البلوتوث"};
+        int handled = 0;
+        for (String c : core) {
+            LocalParser.Out o = LocalParser.parse(c, new java.util.HashMap<String, String>(), true);
+            if (o.rule != null && !o.rule.actions.isEmpty()) handled++;
+            else {
+                Rule g = LocalParser.bestLibraryMatch(c);
+                if (g != null && !g.actions.isEmpty()) handled++;
+            }
+        }
+        eq("voice: all ten core commands handled locally", handled, 10);
+        eq("voice: prayer times described",
+                Specs.describe(new Node("prayertimes")), "اقول مواقيت الصلاة");
 
         // ---------- streaming sentences ----------
         eq("stream: sentence cut at full stop", Net.sentenceCut("تمام كده. وبعدين"), 9);

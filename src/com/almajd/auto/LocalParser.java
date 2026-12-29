@@ -71,6 +71,35 @@ final class LocalParser {
         return out.replaceAll("\\s+", " ").trim();
     }
 
+    /** Best library rule when at least 70% of the words appear in it, else null. */
+    static Rule bestLibraryMatch(String text) {
+        String s = norm(text);
+        String[] toks = s.split(" ");
+        if (toks.length == 0) return null;
+        Rule best = null;
+        double bestScore = 0;
+        for (Rule r : Recipes.all()) {
+            StringBuilder hay = new StringBuilder(norm(r.name));
+            for (Node n : r.actions) hay.append(" ").append(norm(Specs.describe(n)));
+            for (Node n : r.triggers) hay.append(" ").append(norm(Specs.describe(n)));
+            String h = hay.toString();
+            int hit = 0;
+            int counted = 0;
+            for (String t : toks) {
+                if (t.length() < 3) continue;
+                counted++;
+                if (h.contains(t)) hit++;
+            }
+            if (counted == 0) continue;
+            double score = (double) hit / counted;
+            if (score > bestScore) {
+                bestScore = score;
+                best = r;
+            }
+        }
+        return bestScore >= 0.7 ? best : null;
+    }
+
     static boolean has(String s, String... words) {
         for (String w : words) {
             if (s.contains(w)) return true;
@@ -320,6 +349,9 @@ final class LocalParser {
         }
         if (has(s, "الاذكار", "اذكار", "اقرا الاذكار")) {
             actions.add(new Node("speak").set("text", "سبحان الله والحمد لله ولا إله إلا الله والله أكبر"));
+        }
+        if (has(s, "مواقيت", "ميعاد الصلاه", "امتي الصلاه", "وقت الصلاه", "الصلاه امتي")) {
+            actions.add(new Node("prayertimes"));
         }
         if (has(s, "المنبه", "منبه", "نبهني")) {
             String at = timeOf(s);

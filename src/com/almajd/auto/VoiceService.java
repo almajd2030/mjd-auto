@@ -360,6 +360,12 @@ public class VoiceService extends Service {
             speak(shortAck(local.rule));
             return;
         }
+        Rule guess = LocalParser.bestLibraryMatch(raw);
+        if (guess != null && !guess.actions.isEmpty()) {
+            Firing.runVoice(this, guess, raw);
+            speak(shortAck(guess));
+            return;
+        }
         // not a command: ask the chat function
         speak("");
         final Runnable slow = new Runnable() {

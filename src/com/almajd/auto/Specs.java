@@ -147,6 +147,7 @@ final class Specs {
                 .p(new Param("text", "النص", Param.TEXT, "")));
         ACTIONS.add(new Spec("vibrate", "اهتزاز", "📳")
                 .p(new Param("ms", "المدة (مللي ثانية)", Param.NUMBER, "500")));
+        ACTIONS.add(new Spec("prayertimes", "مواقيت الصلاة بصوت", "🕌"));
         ACTIONS.add(new Spec("alarm", "ظبط منبه", "⏰")
                 .p(new Param("time", "الوقت", Param.TIME, "07:00")));
         ACTIONS.add(new Spec("whatsapp", "رسالة واتساب", "💬")
@@ -229,6 +230,7 @@ final class Specs {
             String s = n.get("device").trim();
             return s.length() == 0 ? "يفصل البلوتوث" : "يفصل البلوتوث عن «" + s + "»";
         }
+        if (t.equals("prayertimes")) return "اقول مواقيت الصلاة";
         if (t.equals("alarm")) return "منبه الساعة " + TimeUtil.pretty(n.get("time"));
         if (t.equals("time")) {
             String d = TimeUtil.daysLabel(n.get("days"));

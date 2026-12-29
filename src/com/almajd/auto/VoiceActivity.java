@@ -47,6 +47,7 @@ public class VoiceActivity extends Activity {
     private int dotPhase = 0;
     private boolean listeningNow = false;
     private boolean onDeviceMode = false;
+    private boolean fromLibrary = false;
     private final Runnable dotTick = new Runnable() {
         @Override
         public void run() {
@@ -743,10 +744,18 @@ public class VoiceActivity extends Activity {
         parsed = LocalParser.parse(lastHeard,
                 LocalParser.appMapFrom(ParamDialog.launcherApps(this)), true).rule;
         if (parsed == null || parsed.actions.isEmpty()) {
+            Rule guess = LocalParser.bestLibraryMatch(lastHeard);
+            if (guess != null && !guess.actions.isEmpty()) {
+                parsed = guess;
+                fromLibrary = true;
+                showUnderstood();
+                return;
+            }
             fillRecent();
             askChat(lastHeard);
             return;
         }
+        fromLibrary = false;
         showUnderstood();
     }
 
@@ -754,7 +763,9 @@ public class VoiceActivity extends Activity {
         status.setText("فهمت — نفّذ؟");
         LinearLayout card = Ui.card(this);
         card.setBackground(Ui.bgStroke(0xFF14130C, Ui.GOLD_DARK, this, 18, 1));
-        card.addView(Ui.text(this, "الأمر اللي فهمته", 13, Ui.GOLD, true));
+        card.addView(Ui.text(this, fromLibrary ? "أقرب أمر في المكتبة" : "الأمر اللي فهمته",
+                13, Ui.GOLD, true));
+        if (fromLibrary) card.addView(Ui.muted(this, "«" + parsed.name + "»"));
         card.addView(Ui.gap(this, 4));
         card.addView(Ui.text(this, Preview.joinNodes(parsed.actions, " + "), 15, Ui.TEXT, false));
         if (!parsed.constraints.isEmpty()) {

@@ -42,12 +42,29 @@ final class Runner {
             if (t.equals("vibrate")) return vibrate(ctx, a.getInt("ms", 500));
             if (t.equals("whatsapp")) return whatsapp(ctx, a.get("number"), a.get("text"));
             if (t.equals("alarm")) return setAlarm(ctx, a.get("time"));
+            if (t.equals("prayertimes")) return prayerTimes(ctx);
             return "نوع الإجراء مش معروف: " + t;
         } catch (SecurityException se) {
             return "محتاج صلاحية — افتح صفحة الصلاحيات";
         } catch (Throwable e) {
             return "فشل: " + e.getClass().getSimpleName();
         }
+    }
+
+    /** Says today's prayer times out loud, computed on the phone. */
+    private static String prayerTimes(Context c) {
+        int city = Store.get(c).city();
+        int method = Store.get(c).method();
+        double lat = PrayerCalc.CITY_COORDS[city][0];
+        double lon = PrayerCalc.CITY_COORDS[city][1];
+        int[] t = PrayerCalc.today(lat, lon, method);
+        StringBuilder sb = new StringBuilder("مواقيت النهاردة في " + PrayerCalc.CITY_NAMES[city] + ": ");
+        for (int i = 0; i < PrayerCalc.KEYS.length; i++) {
+            sb.append(PrayerCalc.NAMES[i]).append(" ").append(PrayerCalc.hhmm(t[i]));
+            if (i < PrayerCalc.KEYS.length - 1) sb.append("، ");
+        }
+        speak(c, sb.toString());
+        return "تم";
     }
 
     /** Opens the system alarm screen pre-filled, so the user taps Save once. */
