@@ -47,6 +47,11 @@ public class TestMain {
         return r;
     }
 
+    static boolean near(int[] got, int[] want) {
+        for (int i = 0; i < 5; i++) if (Math.abs(got[i] - want[i]) > 2) return false;
+        return true;
+    }
+
     static Env env(int battery, boolean locked, String ssid, int hour, int minute, int dow) {
         Env e = new Env();
         e.battery = battery;
@@ -60,6 +65,7 @@ public class TestMain {
     }
 
     public static void main(String[] args) {
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Africa/Cairo"));
         // ---- codec ----
         Rule r1 = rule("أمر الاختبار",
                 new Node[]{n("battery_below", "percent", "20"), n("charger_on")},
@@ -189,7 +195,7 @@ public class TestMain {
         ok("time: dayIn empty means every day", TimeUtil.dayIn("", 5));
 
         // ---- catalogue ----
-        eq("specs: trigger count", Specs.TRIGGERS.size(), 15);
+        eq("specs: trigger count", Specs.TRIGGERS.size(), 17);
         eq("specs: action count", Specs.ACTIONS.size(), 12);
         eq("specs: constraint count", Specs.CONSTRAINTS.size(), 6);
         int described = 0;
@@ -355,6 +361,36 @@ public class TestMain {
         Rule p2 = rule("أولوية", new Node[]{n("charger_on")}, new Node[]{n("vibrate")}, new Node[]{});
         p2.priority = 8;
         eq("priority: survives the codec", RuleCodec.decRule(RuleCodec.encRule(p2)).priority, 8);
+
+
+        int[] jan = PrayerCalc.times(2026, 1, 15, 30.7894, 31.0019, 0);
+        int[] apr = PrayerCalc.times(2026, 4, 15, 30.7894, 31.0019, 0);
+        int[] jul = PrayerCalc.times(2026, 7, 15, 30.7894, 31.0019, 0);
+        int[] oct = PrayerCalc.times(2026, 10, 15, 30.7894, 31.0019, 0);
+        int[] dec = PrayerCalc.times(2026, 12, 15, 30.7894, 31.0019, 0);
+        System.out.println("      Tanta 15/01 " + PrayerCalc.hhmm(jan[0]) + " " + PrayerCalc.hhmm(jan[1]) + " " + PrayerCalc.hhmm(jan[2]) + " " + PrayerCalc.hhmm(jan[3]) + " " + PrayerCalc.hhmm(jan[4]));
+        System.out.println("      Tanta 15/04 " + PrayerCalc.hhmm(apr[0]) + " " + PrayerCalc.hhmm(apr[1]) + " " + PrayerCalc.hhmm(apr[2]) + " " + PrayerCalc.hhmm(apr[3]) + " " + PrayerCalc.hhmm(apr[4]));
+        System.out.println("      Tanta 15/07 " + PrayerCalc.hhmm(jul[0]) + " " + PrayerCalc.hhmm(jul[1]) + " " + PrayerCalc.hhmm(jul[2]) + " " + PrayerCalc.hhmm(jul[3]) + " " + PrayerCalc.hhmm(jul[4]));
+        System.out.println("      Tanta 15/10 " + PrayerCalc.hhmm(oct[0]) + " " + PrayerCalc.hhmm(oct[1]) + " " + PrayerCalc.hhmm(oct[2]) + " " + PrayerCalc.hhmm(oct[3]) + " " + PrayerCalc.hhmm(oct[4]));
+        System.out.println("      Tanta 15/12 " + PrayerCalc.hhmm(dec[0]) + " " + PrayerCalc.hhmm(dec[1]) + " " + PrayerCalc.hhmm(dec[2]) + " " + PrayerCalc.hhmm(dec[3]) + " " + PrayerCalc.hhmm(dec[4]));
+        ok("prayer: January matches Egypt", near(jan, new int[]{5 * 60 + 22, 12 * 60 + 5, 14 * 60 + 56, 17 * 60 + 17, 18 * 60 + 39}));
+        ok("prayer: April matches Egypt", near(apr, new int[]{3 * 60 + 57, 11 * 60 + 56, 15 * 60 + 31, 18 * 60 + 24, 19 * 60 + 45}));
+        ok("prayer: July matches Egypt", near(jul, new int[]{4 * 60 + 19, 13 * 60 + 2, 16 * 60 + 40, 20 * 60 + 0, 21 * 60 + 32}));
+        ok("prayer: October within two minutes", near(oct, new int[]{5 * 60 + 31, 12 * 60 + 42, 15 * 60 + 59, 18 * 60 + 25, 19 * 60 + 43}));
+        ok("prayer: December within two minutes", near(dec, new int[]{5 * 60 + 13, 11 * 60 + 51, 14 * 60 + 38, 16 * 60 + 56, 18 * 60 + 20}));
+        eq("prayer: five names", PrayerCalc.NAMES.length, 5);
+        ok("prayer: times ordered", jan[0] < jan[1] && jan[1] < jan[2] && jan[2] < jan[3] && jan[3] < jan[4]);
+        ok("prayer: summer fajr earlier than winter", jul[0] < jan[0]);
+        eq("prayer: describe", Specs.describe(new Node("prayer").set("which", "maghrib")), "يجي وقت صلاة المغرب");
+        ok("prayer: describe before", Specs.describe(new Node("prayer_before").set("which", "fajr")
+                .set("minutes", "20").set("dir", "before")).contains("قبل صلاة الفجر"));
+        ok("prayer: trigger matches same prayer", Engine.triggerMatches(
+                new Node("prayer").set("which", "asr"), new Ev("prayer").put("which", "asr"), env(50, false, "", 12, 0, 1)));
+        ok("prayer: trigger rejects other prayer", !Engine.triggerMatches(
+                new Node("prayer").set("which", "asr"), new Ev("prayer").put("which", "isha"), env(50, false, "", 12, 0, 1)));
+        boolean anyPrayer = false;
+        for (Rule r : Recipes.all()) if (r.usesTrigger("prayer") || r.usesTrigger("prayer_before")) anyPrayer = true;
+        ok("prayer: library uses computed prayer triggers", anyPrayer);
 
         System.out.println();
         System.out.println("RESULT: " + pass + " passed, " + fail + " failed");

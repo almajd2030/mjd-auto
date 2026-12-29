@@ -77,6 +77,18 @@ public class UiTest {
         return null;
     }
 
+    private static android.widget.ScrollView findScroll(View root) {
+        if (root instanceof android.widget.ScrollView) return (android.widget.ScrollView) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.widget.ScrollView r = findScroll(g.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
     private static void shot(Activity a, String name) throws Exception {
         View root = a.getWindow().getDecorView();
         root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
@@ -113,7 +125,7 @@ public class UiTest {
         assertFalse("first launch log is not empty", LogStore.all(main).isEmpty());
         assertNotNull("title found", findText(main.getWindow().getDecorView(), "أتمتة المجد"));
         assertNotNull("setup card found",
-                findText(main.getWindow().getDecorView(), "خطوة واحدة وتكون جاهز"));
+                findText(main.getWindow().getDecorView(), "التطبيق شغال — " + Recipes.SEED.length + " أمر مفعّل من أول مرة"));
         shot(main, "01_first_launch");
 
         Rule ai = new Rule("توفير الطاقة عند انخفاض البطارية");
@@ -123,6 +135,13 @@ public class UiTest {
         ai.actions.add(new Node("notify").set("title", "البطارية").set("text", "شغلنا التوفير"));
         store.add(ai);
         shot(main, "02_main");
+
+        android.widget.ScrollView sv = findScroll(main.getWindow().getDecorView());
+        if (sv != null) {
+            sv.scrollTo(0, 100000);
+            shot(main, "02b_prayer_card");
+            sv.scrollTo(0, 0);
+        }
 
         assertNotNull("seeded rule card found",
                 findText(main.getWindow().getDecorView(), "الشاحن ← صامت"));
@@ -220,7 +239,7 @@ public class UiTest {
         Rule r = new Rule("منبه الصبح");
         r.triggers.add(new Node("time").set("time", "07:00").set("days", ""));
         r.actions.add(new Node("notify").set("title", "صبح").set("text", "قوم"));
-        long when = AlarmScheduler.nextFire(r);
+        long when = AlarmScheduler.nextFire(host, r);
         assertTrue("scheduled in the future", when > System.currentTimeMillis());
         assertTrue("within 8 days", when < System.currentTimeMillis() + 8L * 24 * 3600 * 1000);
         AlarmScheduler.rescheduleAll(host);

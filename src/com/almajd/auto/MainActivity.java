@@ -230,6 +230,64 @@ public class MainActivity extends Activity {
             content.addView(ruleCard(r));
             content.addView(Ui.gap(this, 10));
         }
+        content.addView(Ui.gap(this, 6));
+        content.addView(prayerCard());
+    }
+
+    private View prayerCard() {
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.text(this, "مواقيت الصلاة", 14, Ui.GOLD, true));
+        int city = Store.get(this).city();
+        int method = Store.get(this).method();
+        int[] t = PrayerCalc.today(PrayerCalc.CITY_COORDS[city][0], PrayerCalc.CITY_COORDS[city][1], method);
+        StringBuilder line = new StringBuilder();
+        for (int i = 0; i < PrayerCalc.KEYS.length; i++) {
+            if (line.length() > 0) line.append(" · ");
+            line.append(PrayerCalc.NAMES[i]).append(" ").append(PrayerCalc.hhmm(t[i]));
+        }
+        card.addView(Ui.muted(this, "النهاردة في " + PrayerCalc.CITY_NAMES[city] + ":"));
+        card.addView(Ui.text(this, line.toString(), 12, Ui.TEXT, false));
+        card.addView(Ui.gap(this, 8));
+        LinearLayout row = Ui.hbox(this);
+        Btn3D cityBtn = Ui.btn(this, "المدينة: " + PrayerCalc.CITY_NAMES[city], Btn3D.OUTLINE);
+        cityBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("اختار المدينة")
+                        .setItems(PrayerCalc.CITY_NAMES, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                Store.get(MainActivity.this).setCity(which);
+                                AlarmScheduler.rescheduleAll(MainActivity.this);
+                            }
+                        }).show();
+            }
+        });
+        Btn3D methodBtn = Ui.btn(this, "الطريقة: " + PrayerCalc.METHOD_NAMES[method], Btn3D.OUTLINE);
+        methodBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("طريقة الحساب")
+                        .setItems(PrayerCalc.METHOD_NAMES, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                Store.get(MainActivity.this).setMethod(which);
+                                AlarmScheduler.rescheduleAll(MainActivity.this);
+                            }
+                        }).show();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.leftMargin = Ui.dp(this, 4);
+        lp.rightMargin = Ui.dp(this, 4);
+        row.addView(cityBtn, new LinearLayout.LayoutParams(lp));
+        row.addView(methodBtn, new LinearLayout.LayoutParams(lp));
+        card.addView(row);
+        card.addView(Ui.muted(this, "الحساب بيتم على الموبايل من غير نت، وبيتحدّث كل يوم لوحده."));
+        return card;
     }
 
     // ---------------- one-tap setup ----------------
@@ -323,7 +381,7 @@ public class MainActivity extends Activity {
             return card;
         }
         card.setBackground(Ui.bgStroke(0xFF16140B, Ui.GOLD_DARK, this, 18, 1));
-        card.addView(Ui.text(this, "خطوة واحدة وتكون جاهز", 15, Ui.GOLD, true));
+        card.addView(Ui.text(this, "التطبيق شغال — " + Store.get(this).enabledCount() + " أمر مفعّل من أول مرة", 15, Ui.GOLD, true));
         card.addView(Ui.muted(this, setupStep >= 0
                 ? "خطوة " + (Math.min(setupStep, STEP_COUNT - 1) + 1) + " من " + STEP_COUNT
                 + " — " + stepLabel(Math.min(setupStep, STEP_COUNT - 1)) + ". دوس سماح وارجع للتطبيق."

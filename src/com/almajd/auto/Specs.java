@@ -108,6 +108,13 @@ final class Specs {
                         new Param("days", "أيام الأسبوع (فاضي = كل يوم)", Param.DAYS, "")));
         TRIGGERS.add(new Spec("app_open", "فتح تطبيق معين", "📱")
                 .p(new Param("pkg", "التطبيق", Param.APP, "")));
+        TRIGGERS.add(new Spec("prayer", "وقت الصلاة", "🕌")
+                .p(Param.choice("which", "الصلاة", PrayerCalc.KEYS, PrayerCalc.NAMES, "fajr")));
+        TRIGGERS.add(new Spec("prayer_before", "قبل/بعد الصلاة بدقايق", "⏳")
+                .p(Param.choice("which", "الصلاة", PrayerCalc.KEYS, PrayerCalc.NAMES, "fajr"),
+                        new Param("minutes", "عدد الدقايق", Param.NUMBER, "15"),
+                        Param.choice("dir", "قبل ولا بعد", new String[]{"before", "after"},
+                                new String[]{"قبل", "بعد"}, "before")));
         TRIGGERS.add(new Spec("screen_on", "فتح الشاشة", "🔆"));
         TRIGGERS.add(new Spec("screen_off", "قفل الشاشة", "🌙"));
         TRIGGERS.add(new Spec("boot", "إعادة تشغيل الموبايل", "🔄"));
@@ -226,6 +233,11 @@ final class Specs {
             return d.length() == 0 ? base : base + " (" + d + ")";
         }
         if (t.equals("app_open")) return "تفتح تطبيق " + appLabel(n);
+        if (t.equals("prayer")) return "يجي وقت صلاة " + PrayerCalc.nameOf(n.get("which"));
+        if (t.equals("prayer_before")) {
+            String d = "after".equals(n.get("dir")) ? "بعد" : "قبل";
+            return d + " صلاة " + PrayerCalc.nameOf(n.get("which")) + " بـ" + n.getInt("minutes", 15) + " دقيقة";
+        }
         if (t.equals("screen_on")) return "تفتح الشاشة";
         if (t.equals("screen_off")) return "تقفل الشاشة";
         if (t.equals("boot")) return "يعيد تشغيل الموبايل";

@@ -162,6 +162,24 @@ final class Store {
         persist();
     }
 
+    int city() {
+        return Math.max(0, Math.min(PrayerCalc.CITY_COORDS.length - 1, sp.getInt("city", 0)));
+    }
+
+    void setCity(int i) {
+        sp.edit().putInt("city", i).apply();
+        notifyListeners();
+    }
+
+    int method() {
+        return Math.max(0, Math.min(PrayerCalc.METHODS.length - 1, sp.getInt("method", 0)));
+    }
+
+    void setMethod(int i) {
+        sp.edit().putInt("method", i).apply();
+        notifyListeners();
+    }
+
     boolean masterOn() {
         return sp.getBoolean("master", true);
     }
@@ -436,7 +454,7 @@ final class AlarmScheduler {
             PendingIntent pi = pi(c, r.id);
             am.cancel(pi);
             if (!r.enabled) continue;
-            long when = nextFire(r);
+            long when = nextFire(c, r);
             if (when <= 0) continue;
             try {
                 if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
@@ -453,7 +471,50 @@ final class AlarmScheduler {
         }
     }
 
-    static long nextFire(Rule r) {
+    static long nextFire(Context c, Rule r) {
+        long best = prayerNext(c, r);
+        long t = timeNext(r);
+        if (best <= 0) return t;
+        if (t <= 0) return best;
+        return Math.min(best, t);
+    }
+
+    /** Next occurrence of a prayer trigger, in millis. */
+    static long prayerNext(Context c, Rule r) {
+        int city = Store.get(c).city();
+        int method = Store.get(c).method();
+        double lat = PrayerCalc.CITY_COORDS[city][0];
+        double lon = PrayerCalc.CITY_COORDS[city][1];
+        long best = -1;
+        for (Node t : r.triggers) {
+            if (!t.type.equals("prayer") && !t.type.equals("prayer_before")) continue;
+            int idx = 0;
+            for (int i = 0; i < PrayerCalc.KEYS.length; i++) if (PrayerCalc.KEYS[i].equals(t.get("which"))) idx = i;
+            int off = t.type.equals("prayer") ? 0 : t.getInt("minutes", 15);
+            if ("after".equals(t.get("dir"))) off = -off;
+            for (int day = 0; day < 3; day++) {
+                java.util.Calendar cal = java.util.Calendar.getInstance();
+                cal.add(java.util.Calendar.DAY_OF_YEAR, day);
+                int[] times = PrayerCalc.times(cal.get(java.util.Calendar.YEAR),
+                        cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH),
+                        lat, lon, method);
+                int target = times[idx] + off;
+                if (target < 0) continue;
+                java.util.Calendar when = (java.util.Calendar) cal.clone();
+                when.set(java.util.Calendar.HOUR_OF_DAY, (target / 60) % 24);
+                when.set(java.util.Calendar.MINUTE, target % 60);
+                when.set(java.util.Calendar.SECOND, 0);
+                when.set(java.util.Calendar.MILLISECOND, 0);
+                long ms = when.getTimeInMillis();
+                if (ms <= System.currentTimeMillis() + 2000) continue;
+                if (best < 0 || ms < best) best = ms;
+                break;
+            }
+        }
+        return best;
+    }
+
+    static long timeNext(Rule r) {
         long best = -1;
         for (Node t : r.triggers) {
             if (!t.type.equals("time")) continue;

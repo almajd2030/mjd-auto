@@ -323,6 +323,11 @@ final class Engine {
         }
         if (t.type.equals("battery_below")) return env.battery <= t.getInt("percent", 20);
         if (t.type.equals("battery_above")) return env.battery >= t.getInt("percent", 80);
+        if (t.type.equals("prayer") || t.type.equals("prayer_before")) {
+            String want = t.get("which");
+            String got = ev.get("which");
+            return want.length() == 0 || got.length() == 0 || want.equals(got);
+        }
         if (t.type.equals("call_in")) {
             String want = t.get("who").trim();
             if (want.length() == 0) return true;
