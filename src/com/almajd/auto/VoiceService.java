@@ -194,6 +194,8 @@ public class VoiceService extends Service {
         });
     }
 
+    private int failStreak = 0;
+
     private void speak(String text) {
         if (text == null || text.trim().length() == 0) return;
         if (!ttsReady || tts == null) {
@@ -294,6 +296,31 @@ public class VoiceService extends Service {
         public void onError(int error) {
             listening = false;
             if (speaking) return;
+            LogStore.add(VoiceService.this, "\uD83C\uDFA4 استماع دائم", false,
+                    Firing.one("خطأ تعرّف: " + VoiceActivity.errorCode(error)));
+            boolean engineProblem = error == SpeechRecognizer.ERROR_CLIENT
+                    || error == SpeechRecognizer.ERROR_SERVER || error == 12 || error == 13;
+            if (engineProblem) {
+                try {
+                    if (recognizer != null) recognizer.destroy();
+                } catch (Throwable ignored) {
+                }
+                recognizer = null;
+                failStreak++;
+                if (failStreak >= 2) {
+                    failStreak = 0;
+                    speak("محتاج أفتح الشاشة عشان أسمعك");
+                    try {
+                        Intent act = new Intent(VoiceService.this, VoiceActivity.class);
+                        act.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        act.putExtra("listen_now", true);
+                        startActivity(act);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            } else {
+                failStreak = 0;
+            }
             int delay = (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
                     || error == SpeechRecognizer.ERROR_CLIENT) ? 900 : 300;
             startListeningSoon(delay);

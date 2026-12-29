@@ -1,0 +1,133 @@
+    private void startListening() {
+        if (!hasMic()) {
+            askMic();
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.setText("الموبايل مفيهوش خدمة تعرّف صوت — نزّل Google");
+            noRecognizerCard();
+            return;
+        }
+        heardView.setText("");
+        result.removeAllViews();
+        beginAttempt(false);
+    }
+
+    /**
+     * One recognition attempt with a brand new recognizer. On-device is only used when the
+     * phone really has it; any failure of it falls straight back to the cloud recognizer.
+     */
+    private void beginAttempt(boolean forceCloud) {
+        try {
+            if (recognizer != null) {
+                try {
+                    recognizer.destroy();
+                } catch (Throwable ignored) {
+                }
+                recognizer = null;
+            }
+            recognizer = makeRecognizer(forceCloud);
+            recognizer.setRecognitionListener(listener);
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG");
+            i.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false);
+            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
+            recognizer.startListening(i);
+            listeningNow = true;
+            dotPhase = 0;
+            status.setText("بسمعك…  اتكلم");
+            if (engineView != null) {
+                engineView.setText("المحرك: " + (onDeviceMode ? "على الموبايل" : "من النت")
+                        + " · آخر حدث: بدأ الاستماع");
+            }
+            dots.removeCallbacks(dotTick);
+            dots.postDelayed(dotTick, 450);
+            armWatchdog();
+        } catch (Throwable t) {
+            status.setText("في حاجة ماسكة المايك [client]");
+            logFail(lastHeard, "client: " + t.getClass().getSimpleName());
+            if (!forceCloud) {
+                onDeviceMode = false;
+                dots.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        beginAttempt(true);
+                    }
+                }, 300);
+            } else {
+                openSystemRecognizer();
+            }
+        }
+    }
+
+    /** If nothing at all arrives in 5s, hand over to the system speech screen. */
+    private void armWatchdog() {
+        dots.removeCallbacks(watchdog);
+        dots.postDelayed(watchdog, 5000);
+    }
+
+    private final Runnable watchdog = new Runnable() {
+        @Override
+        public void run() {
+            if (!listeningNow || lastHeard.length() > 0) return;
+            if (engineView != null) engineView.setText("المحرك: مفيش رد في ٥ ثواني — بفتح شاشة جوجل");
+            logFail("", "watchdog_5s");
+            try {
+                if (recognizer != null) recognizer.cancel();
+            } catch (Throwable ignored) {
+            }
+            openSystemRecognizer();
+        }
+    };
+
+    /** The guaranteed path: Google's own speech screen. */
+    private void openSystemRecognizer() {
+        listeningNow = false;
+        dots.removeCallbacks(dotTick);
+        dots.removeCallbacks(watchdog);
+        try {
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG");
+            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            i.putExtra(RecognizerIntent.EXTRA_PROMPT, "اتكلم وأنا أنفّذ");
+            startActivityForResult(i, REQ_SYSTEM_SPEECH);
+            status.setText("بفتح شاشة الصوت بتاعة جوجل…");
+        } catch (Throwable t) {
+            status.setText("شاشة الصوت مش متاحة  [system_intent]");
+            logFail(lastHeard, "system_intent: " + t.getClass().getSimpleName());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_SYSTEM_SPEECH) return;
+        if (res != RESULT_OK || data == null) {
+            status.setText("شاشة الصوت اتقفلت من غير كلام  [system_cancel]");
+            logFail("", "system_cancel");
+            return;
+        }
+        ArrayList<String> texts = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (texts == null || texts.isEmpty()) {
+            status.setText("مسمعتش حاجة  [system_empty]");
+            logFail("", "system_empty");
+            return;
+        }
+        String chosen = texts.get(0);
+        for (String candidate : texts) {
+            if (candidate == null || candidate.trim().length() == 0) continue;
+            Rule probe = LocalParser.parse(candidate,
+                    LocalParser.appMapFrom(ParamDialog.launcherApps(this)), true).rule;
+            if (probe != null && !probe.actions.isEmpty()) {
+                chosen = candidate;
+                break;
+            }
+        }
+        handle(chosen);
+    }

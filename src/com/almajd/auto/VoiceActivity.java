@@ -48,6 +48,8 @@ public class VoiceActivity extends Activity {
     private boolean listeningNow = false;
     private boolean onDeviceMode = false;
     private boolean fromLibrary = false;
+    private TextView engineView;
+    private static final int REQ_SYSTEM_SPEECH = 7301;
     private final Runnable dotTick = new Runnable() {
         @Override
         public void run() {
@@ -70,6 +72,14 @@ public class VoiceActivity extends Activity {
         } catch (Throwable ignored) {
         }
         setContentView(build());
+        if (getIntent() != null && getIntent().getBooleanExtra("listen_now", false)) {
+            dots.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    startListening();
+                }
+            }, 250);
+        }
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -119,6 +129,12 @@ public class VoiceActivity extends Activity {
         status = Ui.muted(this, "مستعد — دوس الزرار واتكلم");
         status.setGravity(Gravity.CENTER);
         card.addView(status);
+        engineView = Ui.muted(this, "المحرك: من النت · آخر حدث: لسه ما بدأتش");
+        engineView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams evlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        evlp.topMargin = Ui.dp(this, 4);
+        card.addView(engineView, evlp);
         heardView = Ui.text(this, "", 15, Ui.TEXT, true);
         heardView.setGravity(Gravity.CENTER);
         card.addView(heardView);
@@ -448,8 +464,25 @@ public class VoiceActivity extends Activity {
             noRecognizerCard();
             return;
         }
+        heardView.setText("");
+        result.removeAllViews();
+        beginAttempt(false);
+    }
+
+    /**
+     * One recognition attempt with a brand new recognizer. On-device is only used when the
+     * phone really has it; any failure of it falls straight back to the cloud recognizer.
+     */
+    private void beginAttempt(boolean forceCloud) {
         try {
-            if (recognizer == null) recognizer = makeRecognizer();
+            if (recognizer != null) {
+                try {
+                    recognizer.destroy();
+                } catch (Throwable ignored) {
+                }
+                recognizer = null;
+            }
+            recognizer = makeRecognizer(forceCloud);
             recognizer.setRecognitionListener(listener);
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -463,29 +496,105 @@ public class VoiceActivity extends Activity {
             listeningNow = true;
             dotPhase = 0;
             status.setText("بسمعك…  اتكلم");
+            if (engineView != null) {
+                engineView.setText("المحرك: " + (onDeviceMode ? "على الموبايل" : "من النت")
+                        + " · آخر حدث: بدأ الاستماع");
+            }
             dots.removeCallbacks(dotTick);
             dots.postDelayed(dotTick, 450);
-            heardView.setText("");
-            result.removeAllViews();
+            armWatchdog();
         } catch (Throwable t) {
             status.setText("في حاجة ماسكة المايك [client]");
-            logFail("", "client: " + t.getClass().getSimpleName());
+            logFail(lastHeard, "client: " + t.getClass().getSimpleName());
+            if (!forceCloud) {
+                onDeviceMode = false;
+                dots.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        beginAttempt(true);
+                    }
+                }, 300);
+            } else {
+                openSystemRecognizer();
+            }
         }
     }
 
-    /** On-device recognition first (faster, offline, better on dialect), cloud as fallback. */
-    private SpeechRecognizer makeRecognizer() {
-        if (Build.VERSION.SDK_INT >= 31) {
+    /** If nothing at all arrives in 5s, hand over to the system speech screen. */
+    private void armWatchdog() {
+        dots.removeCallbacks(watchdog);
+        dots.postDelayed(watchdog, 5000);
+    }
+
+    private final Runnable watchdog = new Runnable() {
+        @Override
+        public void run() {
+            if (!listeningNow || lastHeard.length() > 0) return;
+            if (engineView != null) engineView.setText("المحرك: مفيش رد في ٥ ثواني — بفتح شاشة جوجل");
+            logFail("", "watchdog_5s");
             try {
-                SpeechRecognizer onDevice = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
-                if (onDevice != null && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-                    onDeviceMode = true;
-                    return onDevice;
-                }
-                if (onDevice != null) onDevice.destroy();
+                if (recognizer != null) recognizer.cancel();
             } catch (Throwable ignored) {
             }
+            openSystemRecognizer();
         }
+    };
+
+    /** The guaranteed path: Google's own speech screen. */
+    private void openSystemRecognizer() {
+        listeningNow = false;
+        dots.removeCallbacks(dotTick);
+        dots.removeCallbacks(watchdog);
+        try {
+            Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
+            i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG");
+            i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            i.putExtra(RecognizerIntent.EXTRA_PROMPT, "اتكلم وأنا أنفّذ");
+            startActivityForResult(i, REQ_SYSTEM_SPEECH);
+            status.setText("بفتح شاشة الصوت بتاعة جوجل…");
+        } catch (Throwable t) {
+            status.setText("شاشة الصوت مش متاحة  [system_intent]");
+            logFail(lastHeard, "system_intent: " + t.getClass().getSimpleName());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_SYSTEM_SPEECH) return;
+        if (res != RESULT_OK || data == null) {
+            status.setText("شاشة الصوت اتقفلت من غير كلام  [system_cancel]");
+            logFail("", "system_cancel");
+            return;
+        }
+        ArrayList<String> texts = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (texts == null || texts.isEmpty()) {
+            status.setText("مسمعتش حاجة  [system_empty]");
+            logFail("", "system_empty");
+            return;
+        }
+        String chosen = texts.get(0);
+        for (String candidate : texts) {
+            if (candidate == null || candidate.trim().length() == 0) continue;
+            Rule probe = LocalParser.parse(candidate,
+                    LocalParser.appMapFrom(ParamDialog.launcherApps(this)), true).rule;
+            if (probe != null && !probe.actions.isEmpty()) {
+                chosen = candidate;
+                break;
+            }
+        }
+        handle(chosen);
+    }
+
+    /**
+     * The Google network recognizer is the first and normal choice for ar-EG: it is the one that
+     * works on every phone. On-device recognition is never picked automatically, because phones
+     * without the Arabic offline pack answer with ERROR_LANGUAGE_NOT_SUPPORTED (12) instead of
+     * listening at all.
+     */
+    private SpeechRecognizer makeRecognizer(boolean forceCloud) {
         onDeviceMode = false;
         return SpeechRecognizer.createSpeechRecognizer(this);
     }
@@ -663,6 +772,7 @@ public class VoiceActivity extends Activity {
     private final RecognitionListener listener = new RecognitionListener() {
         @Override
         public void onReadyForSpeech(Bundle params) {
+            dots.removeCallbacks(watchdog);
             listeningNow = true;
             dots.removeCallbacks(dotTick);
             dots.postDelayed(dotTick, 450);
@@ -692,6 +802,34 @@ public class VoiceActivity extends Activity {
         public void onError(int error) {
             listeningNow = false;
             dots.removeCallbacks(dotTick);
+            dots.removeCallbacks(watchdog);
+            if (engineView != null) {
+                engineView.setText("المحرك: " + (onDeviceMode ? "على الموبايل" : "من النت")
+                        + " · آخر حدث: " + errorCode(error));
+            }
+            boolean engineProblem = error == SpeechRecognizer.ERROR_CLIENT
+                    || error == SpeechRecognizer.ERROR_SERVER
+                    || error == 12 || error == 13 || error == 14;
+            if (error == 12 || error == 13 || error == 14) {
+                // language not supported / unavailable / cannot check: this engine cannot do
+                // Arabic at all, so hand over to the system speech screen instead of a dead end
+                if (engineView != null) {
+                    engineView.setText("المحرك: التعرّف العربي مش متاح هنا — بفتح شاشة جوجل");
+                }
+                openSystemRecognizer();
+                return;
+            }
+            if (engineProblem && onDeviceMode) {
+                // the on-device engine has no Arabic: switch to the cloud one once, quietly
+                onDeviceMode = false;
+                dots.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        beginAttempt(true);
+                    }
+                }, 300);
+                return;
+            }
             showRecognizerError(error, lastHeard);
         }
 
@@ -699,6 +837,7 @@ public class VoiceActivity extends Activity {
         public void onResults(Bundle results) {
             listeningNow = false;
             dots.removeCallbacks(dotTick);
+            dots.removeCallbacks(watchdog);
             ArrayList<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
             if (texts == null || texts.isEmpty()) {
                 status.setText("مسمعتش حاجة  [no_match]");

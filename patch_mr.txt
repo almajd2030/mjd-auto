@@ -1,0 +1,18 @@
+    /** On-device only when the phone truly has it; the cloud recognizer is the default. */
+    private SpeechRecognizer makeRecognizer(boolean forceCloud) {
+        onDeviceMode = false;
+        if (!forceCloud && Build.VERSION.SDK_INT >= 31) {
+            try {
+                if (SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                    SpeechRecognizer onDevice = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+                    if (onDevice != null) {
+                        onDeviceMode = true;
+                        return onDevice;
+                    }
+                }
+            } catch (Throwable ignored) {
+                onDeviceMode = false;
+            }
+        }
+        return SpeechRecognizer.createSpeechRecognizer(this);
+    }
