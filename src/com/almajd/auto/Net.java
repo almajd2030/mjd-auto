@@ -1,0 +1,115 @@
+package com.almajd.auto;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Talks to the MJD rule-builder function that turns Arabic text into a rule. */
+final class Net {
+    static final String ENDPOINT = "https://lqsfohecdodmfmahfbjj.supabase.co/functions/v1/automate";
+    static final String TOKEN = "3ccb8053755726d00f6304e5104fc7f07b0a3518cfc5134c";
+
+    static class Result {
+        boolean ok;
+        String error = "";
+        Rule rule;
+        List<String> unsupported = new ArrayList<String>();
+        String note = "";
+    }
+
+    private Net() {
+    }
+
+    static Result build(String text) {
+        Result r = new Result();
+        HttpURLConnection c = null;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("text", text);
+            c = (HttpURLConnection) new URL(ENDPOINT).openConnection();
+            c.setConnectTimeout(12000);
+            c.setReadTimeout(30000);
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setRequestProperty("x-ask-token", TOKEN);
+            c.setDoOutput(true);
+            OutputStream os = c.getOutputStream();
+            os.write(body.toString().getBytes("UTF-8"));
+            os.flush();
+            os.close();
+            int code = c.getResponseCode();
+            InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            String raw = readAll(is);
+            if (code >= 400) {
+                r.error = "السيرفر رفض الطلب (" + code + ")";
+                return r;
+            }
+            JSONObject o = new JSONObject(raw);
+            if (!o.optBoolean("ok", false)) {
+                r.error = o.optString("error", "الموديل مش قادر يفهم الأمر ده");
+                return r;
+            }
+            JSONObject ro = o.optJSONObject("rule");
+            if (ro == null) {
+                r.error = "الرد مش مفهوم";
+                return r;
+            }
+            Rule rule = RuleCodec.decRule(ro);
+            // keep only what the app really supports
+            rule.triggers = filter(rule.triggers, Specs.TRIGGERS, r.unsupported);
+            rule.actions = filter(rule.actions, Specs.ACTIONS, r.unsupported);
+            rule.constraints = filter(rule.constraints, Specs.CONSTRAINTS, r.unsupported);
+            JSONArray un = o.optJSONArray("unsupported");
+            if (un != null) {
+                for (int i = 0; i < un.length(); i++) {
+                    String s = un.optString(i, "").trim();
+                    if (s.length() > 0) r.unsupported.add(s);
+                }
+            }
+            r.note = o.optString("note", "");
+            if (rule.triggers.isEmpty() || rule.actions.isEmpty()) {
+                r.error = "مش قادر أحوّل الكلام ده لأمر كامل — جرّب تكتبه أوضح، أو ابنيه بنفسك.";
+                return r;
+            }
+            r.rule = rule;
+            r.ok = true;
+            return r;
+        } catch (Throwable t) {
+            r.error = "مفيش نت أو السيرفر مش متاح دلوقتي — تقدر تبني الأمر بنفسك.";
+            return r;
+        } finally {
+            if (c != null) try {
+                c.disconnect();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static List<Node> filter(List<Node> nodes, List<Spec> allowed, List<String> unsupported) {
+        List<Node> out = new ArrayList<Node>();
+        for (Node n : nodes) {
+            if (Specs.find(allowed, n.type) == null) {
+                if (!unsupported.contains(n.type)) unsupported.add(n.type);
+                continue;
+            }
+            out.add(n);
+        }
+        return out;
+    }
+
+    private static String readAll(InputStream is) throws Exception {
+        if (is == null) return "";
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+        return new String(bos.toByteArray(), "UTF-8");
+    }
+}

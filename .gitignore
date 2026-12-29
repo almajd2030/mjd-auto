@@ -1,0 +1,7 @@
+build/
+keystore.jks
+.supa
+.ghtok
+*.iml
+.gradle/
+verify/target/

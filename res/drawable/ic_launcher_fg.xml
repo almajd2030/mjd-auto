@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- gear ring -->
+    <path
+        android:fillColor="#D4AF37"
+        android:fillType="evenOdd"
+        android:pathData="M54,24 a30,30 0 1,0 0.1,0 Z M54,32 a22,22 0 1,1 -0.1,0 Z" />
+
+    <!-- gear teeth -->
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:pathData="M84,54 L90,54 M75.2,32.8 L79.5,28.5 M54,84 L54,90 M32.8,75.2 L28.5,79.5 M24,54 L18,54 M32.8,32.8 L28.5,28.5 M54,24 L54,18 M75.2,75.2 L79.5,79.5" />
+
+    <!-- lightning bolt -->
+    <path
+        android:fillColor="#F5E6A8"
+        android:pathData="M58,38 L44,60 L52,60 L48,74 L64,52 L55,52 Z" />
+</vector>
