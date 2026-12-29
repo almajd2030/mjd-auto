@@ -49,6 +49,7 @@ public class VoiceActivity extends Activity {
     private boolean fromLibrary = false;
     private SpeechRecognizer recognizer;
     private TextView engineView;
+    private TextView micView;
     private static final int REQ_SYSTEM_SPEECH = 7301;
     private final Runnable dotTick = new Runnable() {
         @Override
@@ -138,7 +139,14 @@ public class VoiceActivity extends Activity {
         status = Ui.muted(this, "مستعد — دوس الزرار واتكلم");
         status.setGravity(Gravity.CENTER);
         card.addView(status);
-        engineView = Ui.muted(this, "المحرك: من النت · آخر حدث: لسه ما بدأتش");
+        micView = Ui.muted(this, VoiceService.holdsMic()
+                ? "المايك: ماسكه الاستماع الدائم" : "المايك: حر");
+        micView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams mvlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mvlp.topMargin = Ui.dp(this, 6);
+        card.addView(micView, mvlp);
+        engineView = Ui.muted(this, "المحرك: تعرّف جوجل · آخر حدث: لسه ما بدأتش");
         engineView.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams evlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -405,6 +413,10 @@ public class VoiceActivity extends Activity {
     }
 
     private void refreshHandsFree() {
+        if (micView != null) {
+            micView.setText(VoiceService.holdsMic()
+                    ? "المايك: ماسكه الاستماع الدائم" : "المايك: حر");
+        }
         if (hfState == null) return;
         boolean on = Store.get(this).voiceOn() && VoiceService.running;
         if (hfSwitch != null && hfSwitch.isChecked() != on) hfSwitch.setChecked(on);
@@ -472,8 +484,39 @@ public class VoiceActivity extends Activity {
             status.setText("الجهاز مفيهوش خدمة تعرّف صوتي — تقدر تكتب الأمر في الخانة العربية.");
             return;
         }
+        heardView.setText("");
+        result.removeAllViews();
+        // only one recognizer may hold the mic: make the background service let go first
+        boolean serviceHadMic = VoiceService.holdsMic();
+        if (serviceHadMic) {
+            VoiceService.releaseMic();
+            micView.setText("المايك: وقفنا الاستماع الدائم مؤقتًا عشان تكلّمني");
+        } else {
+            micView.setText("المايك: حر");
+        }
+        if (serviceHadMic) {
+            dots.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    beginManualListening();
+                }
+            }, 400);
+        } else {
+            beginManualListening();
+        }
+    }
+
+    /** A brand new recognizer every time, so a stale one can never hold the mic. */
+    private void beginManualListening() {
         try {
-            if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            if (recognizer != null) {
+                try {
+                    recognizer.destroy();
+                } catch (Throwable ignored) {
+                }
+                recognizer = null;
+            }
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(listener);
             Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -486,12 +529,23 @@ public class VoiceActivity extends Activity {
             listeningNow = true;
             dotPhase = 0;
             status.setText("بسمعك…  اتكلم");
+            if (engineView != null) engineView.setText("المحرك: تعرّف جوجل · بدأ الاستماع");
             dots.removeCallbacks(dotTick);
             dots.postDelayed(dotTick, 450);
-            heardView.setText("");
-            result.removeAllViews();
         } catch (Throwable t) {
             status.setText("مش قادر أفتح المايك — جرّب تاني.");
+            logFail(lastHeard, "manual_start: " + t.getClass().getSimpleName());
+            speak("مش قادر أفتح المايك");
+        }
+    }
+
+    /** Give the mic back to the background service when the manual turn is over. */
+    private void handMicBack() {
+        if (Store.get(this).voiceOn()) {
+            VoiceService.resumeMic();
+            if (micView != null) micView.setText("المايك: رجّعناه للاستماع الدائم");
+        } else if (micView != null) {
+            micView.setText("المايك: حر");
         }
     }
 
@@ -632,6 +686,7 @@ public class VoiceActivity extends Activity {
             dots.removeCallbacks(dotTick);
             showRecognizerError(error, lastHeard);
             speak(errorText(error));
+            handMicBack();
         }
 
         @Override
@@ -656,6 +711,7 @@ public class VoiceActivity extends Activity {
                 }
             }
             handle(chosen);
+            handMicBack();
         }
 
         @Override

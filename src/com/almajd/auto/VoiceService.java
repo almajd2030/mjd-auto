@@ -39,6 +39,8 @@ public class VoiceService extends Service {
     public static volatile boolean running = false;
 
     private SpeechRecognizer recognizer;
+    private static VoiceService INSTANCE;
+    private boolean paused = false;
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private boolean ttsArabic = false;
@@ -50,6 +52,38 @@ public class VoiceService extends Service {
     private final List<String[]> history = new ArrayList<String[]>();
     private BroadcastReceiver screenRx;
 
+
+    /** True while the background service is holding the microphone. */
+    static boolean holdsMic() {
+        return running && INSTANCE != null && INSTANCE.recognizer != null;
+    }
+
+    /** Hand the mic to the voice screen: stop listening and free the recognizer. */
+    static void releaseMic() {
+        if (INSTANCE == null) return;
+        INSTANCE.paused = true;
+        INSTANCE.listening = false;
+        try {
+            INSTANCE.stopListening();
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (INSTANCE.recognizer != null) {
+                INSTANCE.recognizer.cancel();
+                INSTANCE.recognizer.destroy();
+            }
+        } catch (Throwable ignored) {
+        }
+        INSTANCE.recognizer = null;
+    }
+
+    /** Take the mic back after the voice screen is done with it. */
+    static void resumeMic() {
+        if (INSTANCE == null) return;
+        INSTANCE.paused = false;
+        INSTANCE.startListeningSoon(400);
+    }
+
     public static void start(Context c) {
         try {
             Intent i = new Intent(c, VoiceService.class).setAction(ACTION_START);
@@ -60,6 +94,7 @@ public class VoiceService extends Service {
     }
 
     public static void stop(Context c) {
+        releaseMic();
         try {
             c.startService(new Intent(c, VoiceService.class).setAction(ACTION_STOP));
         } catch (Throwable ignored) {
@@ -74,6 +109,7 @@ public class VoiceService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        INSTANCE = this;
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -239,6 +275,7 @@ public class VoiceService extends Service {
     }
 
     private void startListening() {
+        if (paused) return;
         if (stopped || speaking || listening || !Store.get(this).voiceOn()) return;
         if (!hasMic()) return;
         if (Store.get(this).voiceMode() == 1 && !Phone.screenOn(this)) return;
@@ -462,6 +499,7 @@ public class VoiceService extends Service {
 
     @Override
     public void onDestroy() {
+        INSTANCE = null;
         stopped = true;
         running = false;
         stopListening();
