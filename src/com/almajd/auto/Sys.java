@@ -58,12 +58,8 @@ final class Store {
         return byId(id) != null;
     }
 
-    /** Recipes that ship enabled on first launch, so the app is useful out of the box. */
-    static final String[] SEED = {
-            "rc_charger_silent", "rc_charger_normal", "rc_battery_save", "rc_battery_full",
-            "rc_night_dnd", "rc_morning_reset", "rc_screen_off_silent", "rc_call_end_restore",
-            "rc_boot_ready", "rc_wifi_off_data",
-    };
+    /** Recipes that ship enabled on first launch (chosen so none of them fight each other). */
+    static final String[] SEED = Recipes.SEED;
 
     boolean seeded() {
         return sp.getBoolean("seeded", false);
@@ -105,10 +101,55 @@ final class Store {
         notifyListeners();
     }
 
+
+    /** group -> {ruleId, priority, untilMillis, ruleName} */
+    String[] lock(String group) {
+        String raw = sp.getString("locks", "{}");
+        try {
+            JSONObject o = new JSONObject(raw).optJSONObject(group);
+            if (o == null) return null;
+            return new String[]{o.optString("id"), String.valueOf(o.optInt("pr", 0)),
+                    String.valueOf(o.optLong("until", 0)), o.optString("name")};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    void setLock(String group, String ruleId, int priority, String ruleName) {
+        try {
+            JSONObject o = new JSONObject(sp.getString("locks", "{}"));
+            JSONObject l = new JSONObject();
+            l.put("id", ruleId);
+            l.put("pr", priority);
+            l.put("until", System.currentTimeMillis() + 60L * 60L * 1000L);
+            l.put("name", ruleName);
+            o.put(group, l);
+            sp.edit().putString("locks", o.toString()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    void clearLocksOf(String ruleId) {
+        try {
+            JSONObject o = new JSONObject(sp.getString("locks", "{}"));
+            java.util.Iterator<String> it = o.keys();
+            java.util.ArrayList<String> drop = new java.util.ArrayList<String>();
+            while (it.hasNext()) {
+                String k = it.next();
+                JSONObject l = o.optJSONObject(k);
+                if (l != null && ruleId.equals(l.optString("id"))) drop.add(k);
+            }
+            for (String k : drop) o.remove(k);
+            sp.edit().putString("locks", o.toString()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
     void remove(String id) {
         for (int i = 0; i < rules.size(); i++) {
             if (rules.get(i).id.equals(id)) {
                 rules.remove(i);
+                clearLocksOf(id);
                 break;
             }
         }
@@ -307,35 +348,56 @@ final class Firing {
 
     static void dispatch(Context ctx, Ev ev) {
         try {
-            if (!Store.get(ctx).masterOn()) return;
+            Store store = Store.get(ctx);
+            if (!store.masterOn()) return;
             Env env = Phone.snapshot(ctx);
-            for (Rule r : Store.get(ctx).rules()) {
+            List<Rule> hits = new ArrayList<Rule>();
+            for (Rule r : store.rules()) {
                 if (!Engine.triggerFires(r, ev, env)) continue;
                 if (!Engine.constraintsPass(r, env)) {
                     LogStore.add(ctx, r.name, false,
                             one("المُشغّل حصل، بس الشروط مش متحققة — الأمر ما اشتغلش"));
                     continue;
                 }
-                execute(ctx, r, env);
+                hits.add(r);
             }
+            if (hits.isEmpty()) return;
+            java.util.LinkedHashMap<String, Rule> owners = Engine.owners(hits);
+            for (Rule r : hits) execute(ctx, r, env, owners);
         } catch (Throwable t) {
             LogStore.add(ctx, "خطأ داخلي", false, one("توقف الأمر: " + t.getClass().getSimpleName()));
         }
     }
 
     static void runOne(Context ctx, Rule r) {
-        execute(ctx, r, Phone.snapshot(ctx));
+        execute(ctx, r, Phone.snapshot(ctx), Engine.owners(java.util.Collections.singletonList(r)));
     }
 
-    private static void execute(Context ctx, Rule r, Env env) {
+    private static void execute(Context ctx, Rule r, Env env,
+                                java.util.LinkedHashMap<String, Rule> owners) {
         if (!r.enabled) return;
-        if (!Engine.constraintsPass(r, env)) {
-            LogStore.add(ctx, r.name, false, one("الشروط مش متحققة دلوقتي — الأمر ما اشتغلش"));
-            return;
-        }
+        Store store = Store.get(ctx);
         List<String> lines = new ArrayList<String>();
         boolean ok = true;
+        int ran = 0;
         for (Node a : r.actions) {
+            String g = Engine.groupOf(a);
+            if (g.length() > 0) {
+                Rule owner = owners.get(g);
+                if (owner != null && owner != r) {
+                    ok = false;
+                    lines.add(Specs.describe(a) + " ← اتخطّى (أمر أعلى أولوية: «" + owner.name + "»)");
+                    continue;
+                }
+                String[] lock = store.lock(g);
+                if (lock != null && !lock[0].equals(r.id)
+                        && Integer.parseInt(lock[1]) > r.priority
+                        && Long.parseLong(lock[2]) > System.currentTimeMillis()) {
+                    ok = false;
+                    lines.add(Specs.describe(a) + " ← مقفول بأمر أولوية أعلى: «" + lock[3] + "»");
+                    continue;
+                }
+            }
             String res;
             try {
                 res = Runner.run(ctx, a);
@@ -344,10 +406,16 @@ final class Firing {
             }
             if (!"تم".equals(res)) ok = false;
             lines.add(Specs.describe(a) + " ← " + res);
+            ran++;
+            if (g.length() > 0) store.setLock(g, r.id, r.priority, r.name);
         }
         if (lines.isEmpty()) lines.add("الأمر مفيهوش إجراءات");
+        if (ran == 0 && !ok) {
+            LogStore.add(ctx, r.name, false, lines);
+            return;
+        }
         LogStore.add(ctx, r.name, ok, lines);
-        Store.get(ctx).touch(r);
+        store.touch(r);
     }
 
     static List<String> one(String s) {

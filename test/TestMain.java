@@ -232,7 +232,33 @@ public class TestMain {
 
         // ---- recipes ----
         List<Rule> recipes = Recipes.all();
-        ok("recipes: at least 15", recipes.size() >= 15);
+        ok("recipes: at least 200", recipes.size() >= 200);
+        java.util.HashSet<String> cats = new java.util.HashSet<String>();
+        for (Rule r : recipes) cats.add(r.category);
+        eq("recipes: twelve sections", cats.size(), 12);
+        java.util.HashMap<String, Integer> perCat = new java.util.HashMap<String, Integer>();
+        for (Rule r : recipes) perCat.put(r.category, (perCat.containsKey(r.category) ? perCat.get(r.category) : 0) + 1);
+        boolean catsBig = true;
+        for (String c : perCat.keySet()) if (perCat.get(c) < 10) catsBig = false;
+        ok("recipes: every section has at least ten rules", catsBig);
+        java.util.HashSet<String> sigs = new java.util.HashSet<String>();
+        boolean noDupes = true;
+        for (Rule r : recipes) {
+            StringBuilder sig = new StringBuilder();
+            for (Node t : r.triggers) sig.append(t.type).append(t.p.toString()).append("|");
+            sig.append("=>");
+            for (Node a : r.actions) sig.append(a.type).append(a.p.toString()).append("|");
+            sig.append("?");
+            for (Node c : r.constraints) sig.append(c.type).append(c.p.toString()).append("|");
+            if (!sigs.add(sig.toString())) noDupes = false;
+        }
+        ok("recipes: no two rules do the same thing", noDupes);
+        ok("recipes: seeds between 30 and 40", Recipes.SEED.length >= 30 && Recipes.SEED.length <= 40);
+        java.util.HashSet<String> ids2 = new java.util.HashSet<String>();
+        for (Rule r : recipes) ids2.add(r.id);
+        boolean seedsExist = true;
+        for (String sid : Recipes.SEED) if (!ids2.contains(sid)) seedsExist = false;
+        ok("recipes: every seed id exists", seedsExist);
         java.util.HashSet<String> ids = new java.util.HashSet<String>();
         boolean recipesValid = true;
         boolean idsUnique = true;
@@ -307,6 +333,28 @@ public class TestMain {
         ok("local: unrelated sentence refused", l5.rule == null);
         LocalParser.Out l6 = LocalParser.parse("لما البطارية تنزل تحت ١٥٪ نزل السطوع", null);
         ok("local: brightness number", l6.rule != null && l6.rule.actions.get(0).get("percent").equals("15"));
+
+
+        Rule loud = rule("صوت عالي", new Node[]{n("charger_on")},
+                new Node[]{n("ringer", "mode", "normal")}, new Node[]{});
+        loud.priority = 9;
+        Rule quiet = rule("صامت", new Node[]{n("charger_on")},
+                new Node[]{n("ringer", "mode", "silent"), n("brightness", "percent", "30")}, new Node[]{});
+        quiet.priority = 3;
+        java.util.List<Rule> both = new java.util.ArrayList<Rule>();
+        both.add(quiet);
+        both.add(loud);
+        java.util.LinkedHashMap<String, Rule> own = Engine.owners(both);
+        eq("priority: sound goes to the louder rule", own.get("sound").name, "صوت عالي");
+        eq("priority: brightness goes to the only rule that sets it", own.get("brightness").name, "صامت");
+        eq("priority: default is five", new Rule("x").priority, 5);
+        eq("priority: group of dnd", Engine.groupOf(n("dnd", "state", "on")), "sound");
+        eq("priority: group of ring volume", Engine.groupOf(n("volume", "stream", "ring", "percent", "80")), "sound");
+        eq("priority: group of media volume", Engine.groupOf(n("volume", "stream", "media", "percent", "80")), "media");
+        eq("priority: notify touches nothing shared", Engine.groupOf(n("notify", "title", "t", "text", "x")), "");
+        Rule p2 = rule("أولوية", new Node[]{n("charger_on")}, new Node[]{n("vibrate")}, new Node[]{});
+        p2.priority = 8;
+        eq("priority: survives the codec", RuleCodec.decRule(RuleCodec.encRule(p2)).priority, 8);
 
         System.out.println();
         System.out.println("RESULT: " + pass + " passed, " + fail + " failed");

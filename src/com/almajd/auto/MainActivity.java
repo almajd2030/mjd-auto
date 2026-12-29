@@ -417,7 +417,12 @@ public class MainActivity extends Activity {
         top.addView(sw);
         card.addView(top);
         card.addView(Ui.gap(this, 6));
-        card.addView(Ui.muted(this, "اتنفّذ " + r.runCount + " مرة · آخر مرة: " + Ui.timeAgo(r.lastRun)));
+        LinearLayout meta = Ui.hbox(this);
+        meta.addView(Ui.pill(this, "أولوية " + r.priority, Ui.GOLD));
+        meta.addView(Ui.gapW(this, 8));
+        TextView stats = Ui.muted(this, "اتنفّذ " + r.runCount + " مرة · آخر مرة: " + Ui.timeAgo(r.lastRun));
+        meta.addView(stats, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(meta);
         card.addView(Ui.gap(this, 8));
 
         LinearLayout acts = Ui.hbox(this);
@@ -476,37 +481,99 @@ public class MainActivity extends Activity {
 
     // ---------------- library ----------------
 
+    private String libQuery = "";
+
     private void buildLibrary() {
-        content.addView(Ui.text(this, "مكتبة أوامر جاهزة", 18, Ui.GOLD, true));
-        content.addView(Ui.muted(this, "دوس «أضف» ويبقى عندك أمر شغال — وتعدّله براحتك بعد كده."));
-        content.addView(Ui.gap(this, 12));
-        for (final Rule rec : Recipes.all()) {
-            LinearLayout card = Ui.card(this);
-            card.addView(Ui.text(this, rec.name, 15, Ui.TEXT, true));
-            card.addView(Ui.gap(this, 4));
-            card.addView(Ui.muted(this, Preview.sentence(rec)));
-            card.addView(Ui.gap(this, 10));
-            boolean has = Store.get(this).hasRecipe(rec.id);
-            Btn3D b = Ui.btn(this, has ? "مضاف ✓" : "أضف الأمر", has ? Btn3D.GHOST : Btn3D.PRIMARY);
-            if (has) {
-                b.setEnabled(false);
-            } else {
-                b.setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        Rule copy = RuleCodec.decRule(RuleCodec.encRule(rec));
-                        copy.id = "";
-                        copy.enabled = true;
-                        Store.get(MainActivity.this).add(copy);
-                        AlarmScheduler.rescheduleAll(MainActivity.this);
-                        Ui.toast(MainActivity.this, "اتضاف: " + copy.name);
-                    }
-                });
+        content.addView(Ui.text(this, "مكتبة الأوامر", 18, Ui.GOLD, true));
+        content.addView(Ui.muted(this, Recipes.all().size() + " أمر جاهز في "
+                + Recipes.CATEGORIES.length + " قسم. دوس «أضف» ويبقى شغال فورًا."));
+        content.addView(Ui.gap(this, 10));
+
+        final EditText search = Ui.field(this, "دوّر باسم الأمر أو القسم…");
+        search.setText(libQuery);
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
             }
-            card.addView(b, Ui.full());
-            content.addView(card);
-            content.addView(Ui.gap(this, 10));
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable e) {
+                libQuery = e.toString();
+                rebuildLibraryList();
+            }
+        });
+        content.addView(search);
+        content.addView(Ui.gap(this, 10));
+        libList = Ui.vbox(this);
+        content.addView(libList);
+        rebuildLibraryList();
+    }
+
+    private LinearLayout libList;
+
+    private void rebuildLibraryList() {
+        if (libList == null) return;
+        libList.removeAllViews();
+        String q = LocalParser.norm(libQuery);
+        java.util.List<Rule> all = Recipes.all();
+        int shown = 0;
+        for (String cat : Recipes.CATEGORIES) {
+            java.util.ArrayList<Rule> inCat = new java.util.ArrayList<Rule>();
+            for (Rule r : all) {
+                if (!cat.equals(r.category)) continue;
+                if (q.length() > 0) {
+                    String hay = LocalParser.norm(r.name + " " + r.category + " " + Preview.sentence(r));
+                    if (!hay.contains(q)) continue;
+                }
+                inCat.add(r);
+            }
+            if (inCat.isEmpty()) continue;
+            TextView head = Ui.text(this, cat + "  (" + inCat.size() + ")", 15, Ui.GOLD, true);
+            head.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 6));
+            libList.addView(head);
+            for (Rule rec : inCat) {
+                libList.addView(libraryCard(rec));
+                libList.addView(Ui.gap(this, 8));
+                shown++;
+            }
         }
+        if (shown == 0) {
+            LinearLayout none = Ui.card(this);
+            none.addView(Ui.text(this, "مفيش أمر بالاسم ده", 14, Ui.TEXT, true));
+            none.addView(Ui.muted(this, "جرّب كلمة تانية، أو ابنيه بنفسك من «أوامري»."));
+            libList.addView(none);
+        }
+    }
+
+    private View libraryCard(final Rule rec) {
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.text(this, rec.name, 14, Ui.TEXT, true));
+        card.addView(Ui.gap(this, 4));
+        card.addView(Ui.muted(this, Preview.sentence(rec)));
+        card.addView(Ui.gap(this, 8));
+        boolean has = Store.get(this).hasRecipe(rec.id);
+        Btn3D b = Ui.btn(this, has ? "مضاف ✓" : "أضف الأمر", has ? Btn3D.GHOST : Btn3D.PRIMARY);
+        if (has) {
+            b.setEnabled(false);
+        } else {
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Rule copy = RuleCodec.decRule(RuleCodec.encRule(rec));
+                    copy.id = "";
+                    copy.enabled = true;
+                    Store.get(MainActivity.this).add(copy);
+                    AlarmScheduler.rescheduleAll(MainActivity.this);
+                    Ui.toast(MainActivity.this, "اتضاف: " + copy.name);
+                }
+            });
+        }
+        card.addView(b, Ui.full());
+        return card;
     }
 
     // ---------------- log ----------------

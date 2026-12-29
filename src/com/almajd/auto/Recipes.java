@@ -3,7 +3,7 @@ package com.almajd.auto;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Ready-made Arabic automation recipes — one tap to add. */
+/** 204 ready-made Arabic automation rules in 12 sections. */
 final class Recipes {
     private Recipes() {
     }
@@ -14,9 +14,10 @@ final class Recipes {
         return node;
     }
 
-    static Rule r(String id, String name, Node[] triggers, Node[] actions, Node[] constraints) {
+    static Rule r(String id, String name, String category, Node[] triggers, Node[] actions, Node[] constraints) {
         Rule rule = new Rule(name);
         rule.id = id;
+        rule.category = category;
         rule.source = "recipe";
         for (Node t : triggers) rule.triggers.add(t);
         for (Node a : actions) rule.actions.add(a);
@@ -24,100 +25,217 @@ final class Recipes {
         return rule;
     }
 
-    static final String[][] DAYS_ALL = null;
+    static final String[] CATEGORIES = {"الصلاة والمواقيت", "الصباح والنوم", "الشحن والبطارية", "الواي فاي والشبكة", "البلوتوث والقيادة", "الشغل والمركز", "التركيز وعدم الإزعاج", "المكالمات", "الأمان والقفل", "السفر", "رمضان", "صحة الموبايل"};
+
+    /** The rules that ship enabled on first launch (chosen so none of them fight each other). */
+    static final String[] SEED = {"rc_1", "rc_4", "rc_5", "rc_14", "rc_18", "rc_19", "rc_21", "rc_22", "rc_23", "rc_24", "rc_26", "rc_34", "rc_35", "rc_36", "rc_37", "rc_38", "rc_39", "rc_40", "rc_42", "rc_52", "rc_54", "rc_69", "rc_70", "rc_71", "rc_86", "rc_87", "rc_90", "rc_91", "rc_103", "rc_105", "rc_109", "rc_120", "rc_121", "rc_137", "rc_138", "rc_139", "rc_154", "rc_171", "rc_188", "rc_190"};
 
     static List<Rule> all() {
         List<Rule> list = new ArrayList<Rule>();
-
-        list.add(r("rc_charger_silent", "الشاحن ← صامت",
-                new Node[]{n("charger_on")},
-                new Node[]{n("ringer", "mode", "silent"), n("vibrate", "ms", "150"),
-                        n("notify", "title", "أتمتة المجد", "text", "الشاحن اتوصل — الموبايل بقى صامت")},
-                new Node[]{}));
-
-        list.add(r("rc_charger_normal", "فصل الشاحن ← رجّع الصوت",
-                new Node[]{n("charger_off")},
-                new Node[]{n("ringer", "mode", "normal"), n("volume", "stream", "ring", "percent", "100")},
-                new Node[]{}));
-
-        list.add(r("rc_battery_save", "بطارية ٢٠٪ ← توفير طاقة",
-                new Node[]{n("battery_below", "percent", "20")},
-                new Node[]{n("brightness", "percent", "30"), n("dnd", "state", "on"),
-                        n("notify", "title", "البطارية قربت تخلص", "text", "شغّلت توفير الطاقة: سطوع ٣٠٪ وعدم إزعاج")},
-                new Node[]{}));
-
-        list.add(r("rc_home_wifi_loud", "واي فاي البيت ← صوت عالي",
-                new Node[]{n("wifi_connect", "ssid", "")},
-                new Node[]{n("ringer", "mode", "normal"), n("volume", "stream", "ring", "percent", "100")},
-                new Node[]{}));
-
-        list.add(r("rc_work_bright", "وصلت الشغل ← سطوع ٧٥٪ وإشعار",
-                new Node[]{n("wifi_connect", "ssid", "")},
-                new Node[]{n("brightness", "percent", "75"),
-                        n("notify", "title", "وصلت الشغل", "text", "السطوع اتظبط على ٧٥٪ — يوم سعيد")},
-                new Node[]{n("days", "days", "1,2,3,4,5")}));
-
-        list.add(r("rc_night_dnd", "بالليل ← عدم الإزعاج",
-                new Node[]{n("time", "time", "23:00", "days", "")},
-                new Node[]{n("dnd", "state", "on"), n("ringer", "mode", "silent"),
-                        n("brightness", "percent", "20")},
-                new Node[]{}));
-
-        list.add(r("rc_morning_reset", "الصبح ← رجّع كل حاجة",
-                new Node[]{n("time", "time", "07:00", "days", "")},
-                new Node[]{n("dnd", "state", "off"), n("ringer", "mode", "normal"),
-                        n("brightness", "percent", "80"),
-                        n("speak", "text", "صباح الخير يا محمود، يومك سعيد")},
-                new Node[]{}));
-
-        list.add(r("rc_bt_car", "بلوتوث العربية ← خرائط وإشعار",
-                new Node[]{n("bt_connect", "device", "")},
-                new Node[]{n("brightness", "percent", "90"),
-                        n("launch", "pkg", "com.google.android.apps.maps", "app", "خرائط جوجل"),
-                        n("notify", "title", "وصلت العربية", "text", "فتحت الخرائط وجهزت السطوع")},
-                new Node[]{}));
-
-        list.add(r("rc_screen_off_silent", "قفل الشاشة ← صامت",
-                new Node[]{n("screen_off")},
-                new Node[]{n("ringer", "mode", "silent")},
-                new Node[]{n("time_between", "from", "22:00", "to", "07:00")}));
-
-        list.add(r("rc_screen_on_greet", "فتح الشاشة الصبح ← قراءة الترحيب",
-                new Node[]{n("screen_on")},
-                new Node[]{n("speak", "text", "صباح الخير")},
-                new Node[]{n("time_between", "from", "06:00", "to", "10:00")}));
-
-        list.add(r("rc_youtube_bright", "فتح يوتيوب ← سطوع عالي",
-                new Node[]{n("app_open", "pkg", "com.google.android.youtube", "app", "يوتيوب")},
-                new Node[]{n("brightness", "percent", "90"), n("volume", "stream", "media", "percent", "70")},
-                new Node[]{}));
-
-        list.add(r("rc_call_dim", "مكالمة واردة ← سطوع خفيف واهتزاز",
-                new Node[]{n("call_in", "who", "")},
-                new Node[]{n("brightness", "percent", "40"), n("vibrate", "ms", "300")},
-                new Node[]{}));
-
-        list.add(r("rc_call_end_restore", "بعد المكالمة ← رجّع السطوع والصوت",
-                new Node[]{n("call_end")},
-                new Node[]{n("ringer", "mode", "normal"), n("brightness", "percent", "70")},
-                new Node[]{}));
-
-        list.add(r("rc_boot_ready", "بعد إعادة التشغيل ← إشعار جاهزية",
-                new Node[]{n("boot")},
-                new Node[]{n("notify", "title", "أتمتة المجد", "text", "رجعت شغالة بعد إعادة التشغيل")},
-                new Node[]{}));
-
-        list.add(r("rc_battery_full", "البطارية ٩٠٪ ← بلّغني",
-                new Node[]{n("battery_above", "percent", "90")},
-                new Node[]{n("notify", "title", "البطارية تمّت", "text", "تقدر تفصل الشاحن دلوقتي"),
-                        n("vibrate", "ms", "200")},
-                new Node[]{}));
-
-        list.add(r("rc_wifi_off_data", "فصل الواي فاي ← بلّغني",
-                new Node[]{n("wifi_disconnect", "ssid", "")},
-                new Node[]{n("notify", "title", "الواي فاي فصل", "text", "راجع اتصالك بالنت")},
-                new Node[]{}));
-
+        list.add(r("rc_1", "أذان الفجر ← صامت", "الصلاة والمواقيت", new Node[]{n("time", "time", "04:30", "days", "")}, new Node[]{n("ringer", "mode", "silent"), n("notify", "title", "الفجر", "text", "حان وقت صلاة الفجر")}, new Node[]{}));
+        list.add(r("rc_2", "بعد أذان الفجر ← رجّع الصوت", "الصلاة والمواقيت", new Node[]{n("time", "time", "04:50", "days", "")}, new Node[]{n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_3", "قبل الفجر بـ٢٠ دقيقة ← تذكير", "الصلاة والمواقيت", new Node[]{n("time", "time", "04:10", "days", "")}, new Node[]{n("notify", "title", "قرب الفجر", "text", "٢٠ دقيقة على أذان الفجر")}, new Node[]{}));
+        list.add(r("rc_4", "أذان الظهر ← صامت", "الصلاة والمواقيت", new Node[]{n("time", "time", "12:00", "days", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_5", "بعد الظهر ← رجّع الصوت", "الصلاة والمواقيت", new Node[]{n("time", "time", "12:25", "days", "")}, new Node[]{n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_6", "أذان العصر ← صامت", "الصلاة والمواقيت", new Node[]{n("time", "time", "15:30", "days", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_7", "بعد العصر ← رجّع الصوت", "الصلاة والمواقيت", new Node[]{n("time", "time", "15:55", "days", "")}, new Node[]{n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_8", "أذان المغرب ← صامت", "الصلاة والمواقيت", new Node[]{n("time", "time", "18:00", "days", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_9", "بعد المغرب ← رجّع الصوت", "الصلاة والمواقيت", new Node[]{n("time", "time", "18:25", "days", "")}, new Node[]{n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_10", "أذان العشاء ← صامت", "الصلاة والمواقيت", new Node[]{n("time", "time", "19:30", "days", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_11", "بعد العشاء ← رجّع الصوت", "الصلاة والمواقيت", new Node[]{n("time", "time", "19:55", "days", "")}, new Node[]{n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_12", "فتح تطبيق القرآن ← سطوع وصوت مريح", "الصلاة والمواقيت", new Node[]{n("app_open", "pkg", "com.quran.labs.androidquran", "app", "القرآن")}, new Node[]{n("brightness", "percent", "80"), n("volume", "stream", "media", "percent", "50")}, new Node[]{}));
+        list.add(r("rc_13", "فتح تطبيق الأذان ← صوت الرنين كامل", "الصلاة والمواقيت", new Node[]{n("app_open", "pkg", "com.athan", "app", "الأذان")}, new Node[]{n("volume", "stream", "ring", "percent", "100")}, new Node[]{}));
+        list.add(r("rc_14", "ليلة الجمعة ← تذكير بالكهف", "الصلاة والمواقيت", new Node[]{n("time", "time", "20:00", "days", "6")}, new Node[]{n("notify", "title", "ليلة الجمعة", "text", "اقرأ سورة الكهف")}, new Node[]{}));
+        list.add(r("rc_15", "قبل الجمعة ← صامت", "الصلاة والمواقيت", new Node[]{n("time", "time", "12:30", "days", "6")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_16", "بعد الجمعة ← رجّع الصوت", "الصلاة والمواقيت", new Node[]{n("time", "time", "13:30", "days", "6")}, new Node[]{n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_17", "مكالمة وقت الصلاة ← اهتزاز بس", "الصلاة والمواقيت", new Node[]{n("call_in", "who", "")}, new Node[]{n("vibrate", "ms", "300")}, new Node[]{n("time_between", "from", "12:00", "to", "12:30")}));
+        list.add(r("rc_18", "الصبح ← سطوع كامل وترحيب", "الصباح والنوم", new Node[]{n("time", "time", "06:00", "days", "")}, new Node[]{n("brightness", "percent", "80"), n("speak", "text", "صباح الخير")}, new Node[]{}));
+        list.add(r("rc_19", "الصبح ← رجّع الصوت عادي", "الصباح والنوم", new Node[]{n("time", "time", "06:05", "days", "")}, new Node[]{n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_20", "الصبح ← إشعار ببداية اليوم", "الصباح والنوم", new Node[]{n("time", "time", "06:10", "days", "")}, new Node[]{n("notify", "title", "صباح الخير", "text", "ابدأ يومك")}, new Node[]{}));
+        list.add(r("rc_21", "قبل النوم ← سطوع منخفض", "الصباح والنوم", new Node[]{n("time", "time", "22:30", "days", "")}, new Node[]{n("brightness", "percent", "20")}, new Node[]{}));
+        list.add(r("rc_22", "قبل النوم ← صامت", "الصباح والنوم", new Node[]{n("time", "time", "23:00", "days", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_23", "قبل النوم ← عدم إزعاج", "الصباح والنوم", new Node[]{n("time", "time", "23:05", "days", "")}, new Node[]{n("dnd", "state", "on")}, new Node[]{}));
+        list.add(r("rc_24", "الصبح ← إيقاف عدم الإزعاج", "الصباح والنوم", new Node[]{n("time", "time", "07:00", "days", "")}, new Node[]{n("dnd", "state", "off")}, new Node[]{}));
+        list.add(r("rc_25", "فتح الشاشة قبل الفجر ← سطوع خفيف", "الصباح والنوم", new Node[]{n("screen_on")}, new Node[]{n("brightness", "percent", "30")}, new Node[]{n("time_between", "from", "03:00", "to", "05:30")}));
+        list.add(r("rc_26", "قفل الشاشة بالليل ← صامت", "الصباح والنوم", new Node[]{n("screen_off")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{n("time_between", "from", "22:00", "to", "06:00")}));
+        list.add(r("rc_27", "الشاحن بالليل ← صامت", "الصباح والنوم", new Node[]{n("charger_on")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{n("time_between", "from", "22:00", "to", "07:00")}));
+        list.add(r("rc_28", "تاسعة بالليل ← تذكير بالقفل", "الصباح والنوم", new Node[]{n("time", "time", "21:00", "days", "")}, new Node[]{n("notify", "title", "وقت النوم", "text", "اقفل الشاشة وارتاح")}, new Node[]{}));
+        list.add(r("rc_29", "جمعة الصبح ← الكهف", "الصباح والنوم", new Node[]{n("time", "time", "08:00", "days", "6")}, new Node[]{n("speak", "text", "جمعة مباركة، اقرأ سورة الكهف")}, new Node[]{}));
+        list.add(r("rc_30", "الظهر ← رفع صوت الرنين", "الصباح والنوم", new Node[]{n("time", "time", "12:00", "days", "")}, new Node[]{n("volume", "stream", "ring", "percent", "100")}, new Node[]{}));
+        list.add(r("rc_31", "القيلولة ← سطوع هادي", "الصباح والنوم", new Node[]{n("time", "time", "14:00", "days", "")}, new Node[]{n("brightness", "percent", "40"), n("dnd", "state", "on")}, new Node[]{}));
+        list.add(r("rc_32", "قبل الفجر ← تشغيل الواي فاي", "الصباح والنوم", new Node[]{n("time", "time", "05:30", "days", "")}, new Node[]{n("wifi", "state", "on")}, new Node[]{}));
+        list.add(r("rc_33", "منتصف الليل ← إيقاف الواي فاي والبلوتوث", "الصباح والنوم", new Node[]{n("time", "time", "23:30", "days", "")}, new Node[]{n("wifi", "state", "off"), n("bt", "state", "off")}, new Node[]{}));
+        list.add(r("rc_34", "بعد التشغيل ← جاهزية", "الصباح والنوم", new Node[]{n("boot")}, new Node[]{n("notify", "title", "أتمتة المجد", "text", "رجعت شغالة بعد التشغيل"), n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_35", "الشاحن ← صامت", "الشحن والبطارية", new Node[]{n("charger_on")}, new Node[]{n("ringer", "mode", "silent"), n("vibrate", "ms", "150")}, new Node[]{}));
+        list.add(r("rc_36", "فصل الشاحن ← رجّع الصوت", "الشحن والبطارية", new Node[]{n("charger_off")}, new Node[]{n("ringer", "mode", "normal"), n("volume", "stream", "ring", "percent", "100")}, new Node[]{}));
+        list.add(r("rc_37", "بطارية ١٥٪ ← سطوع أدنى", "الشحن والبطارية", new Node[]{n("battery_below", "percent", "15")}, new Node[]{n("brightness", "percent", "15")}, new Node[]{}));
+        list.add(r("rc_38", "بطارية ٢٠٪ ← توفير طاقة", "الشحن والبطارية", new Node[]{n("battery_below", "percent", "20")}, new Node[]{n("brightness", "percent", "30"), n("dnd", "state", "on"), n("notify", "title", "البطارية قربت تخلص", "text", "شغّلت التوفير")}, new Node[]{}));
+        list.add(r("rc_39", "بطارية ٣٠٪ ← تذكير بالشاحن", "الشحن والبطارية", new Node[]{n("battery_below", "percent", "30")}, new Node[]{n("notify", "title", "اشحن الموبايل", "text", "البطارية تحت ٣٠٪")}, new Node[]{}));
+        list.add(r("rc_40", "بطارية ٥٠٪ ← إشعار منتصف", "الشحن والبطارية", new Node[]{n("battery_below", "percent", "50")}, new Node[]{n("notify", "title", "نص البطارية", "text", "لسه نصها")}, new Node[]{}));
+        list.add(r("rc_41", "بطارية ٨٠٪ ← بلّغني", "الشحن والبطارية", new Node[]{n("battery_above", "percent", "80")}, new Node[]{n("notify", "title", "البطارية ٨٠٪", "text", "قربت تخلص شحن")}, new Node[]{}));
+        list.add(r("rc_42", "بطارية ٩٠٪ ← افصل الشاحن", "الشحن والبطارية", new Node[]{n("battery_above", "percent", "90")}, new Node[]{n("notify", "title", "البطارية تمّت", "text", "تقدر تفصل الشاحن"), n("vibrate", "ms", "200")}, new Node[]{}));
+        list.add(r("rc_43", "بطارية ١٠٠٪ ← احتفال صغير", "الشحن والبطارية", new Node[]{n("battery_above", "percent", "100")}, new Node[]{n("vibrate", "ms", "400"), n("notify", "title", "شحن كامل", "text", "١٠٠٪")}, new Node[]{}));
+        list.add(r("rc_44", "الشاحن ليلًا ← صامت", "الشحن والبطارية", new Node[]{n("charger_on")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{n("time_between", "from", "23:00", "to", "06:00")}));
+        list.add(r("rc_45", "الشاحن والشاشة مقفولة ← إشعار", "الشحن والبطارية", new Node[]{n("charger_on")}, new Node[]{n("notify", "title", "بيتشحن", "text", "الشاحن متوصل")}, new Node[]{n("screen_locked")}));
+        list.add(r("rc_46", "فصل الشاحن صباحًا ← متنساش الشاحن", "الشحن والبطارية", new Node[]{n("charger_off")}, new Node[]{n("notify", "title", "خد الشاحن", "text", "الشاحن اتفصل")}, new Node[]{n("time_between", "from", "06:00", "to", "10:00")}));
+        list.add(r("rc_47", "بطارية ٤٠٪ ← سطوع متوسط", "الشحن والبطارية", new Node[]{n("battery_below", "percent", "40")}, new Node[]{n("brightness", "percent", "50")}, new Node[]{}));
+        list.add(r("rc_48", "بطارية ٢٥٪ ← إيقاف الواي فاي", "الشحن والبطارية", new Node[]{n("battery_below", "percent", "25")}, new Node[]{n("wifi", "state", "off")}, new Node[]{}));
+        list.add(r("rc_49", "بطارية ٨٥٪ ← سطوع كامل", "الشحن والبطارية", new Node[]{n("battery_above", "percent", "85")}, new Node[]{n("brightness", "percent", "100")}, new Node[]{}));
+        list.add(r("rc_50", "الشاحن ← قراءة جاري الشحن", "الشحن والبطارية", new Node[]{n("charger_on")}, new Node[]{n("speak", "text", "جاري الشحن")}, new Node[]{}));
+        list.add(r("rc_51", "فصل الشاحن ← اهتزاز وإشعار", "الشحن والبطارية", new Node[]{n("charger_off")}, new Node[]{n("vibrate", "ms", "200"), n("notify", "title", "الشاحن اتفصل", "text", "راجع الوصلة")}, new Node[]{}));
+        list.add(r("rc_52", "شبكة البيت ← صوت عالي", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("ringer", "mode", "normal"), n("volume", "stream", "ring", "percent", "100")}, new Node[]{}));
+        list.add(r("rc_53", "اتصال بأي شبكة ← إشعار", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("notify", "title", "اتصلت بشبكة", "text", "النت متاح")}, new Node[]{}));
+        list.add(r("rc_54", "فصل عن الشبكة ← إشعار", "الواي فاي والشبكة", new Node[]{n("wifi_disconnect", "ssid", "")}, new Node[]{n("notify", "title", "الواي فاي فصل", "text", "راجع اتصالك")}, new Node[]{}));
+        list.add(r("rc_55", "شبكة الشغل ← سطوع وإشعار", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("brightness", "percent", "75"), n("notify", "title", "وصلت الشغل", "text", "يوم سعيد")}, new Node[]{n("days", "days", "1,2,3,4,5")}));
+        list.add(r("rc_56", "شبكة الشغل ← إيقاف عدم الإزعاج", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("dnd", "state", "off")}, new Node[]{n("days", "days", "1,2,3,4,5")}));
+        list.add(r("rc_57", "شبكة مقهى ← سطوع هادي", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("brightness", "percent", "60")}, new Node[]{n("time_between", "from", "08:00", "to", "18:00")}));
+        list.add(r("rc_58", "فصل الواي فاي ← تشغيل البلوتوث", "الواي فاي والشبكة", new Node[]{n("wifi_disconnect", "ssid", "")}, new Node[]{n("bt", "state", "on")}, new Node[]{}));
+        list.add(r("rc_59", "اتصال بشبكة ليلًا ← صامت", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{n("time_between", "from", "23:00", "to", "06:00")}));
+        list.add(r("rc_60", "اتصال بشبكة ← فتح الطقس", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("url", "url", "https://www.google.com/search?q=weather")}, new Node[]{}));
+        list.add(r("rc_61", "شبكة البيت ← ترحيب صوتي", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("speak", "text", "أهلاً في البيت")}, new Node[]{}));
+        list.add(r("rc_62", "فصل الشبكة ← تنبيه صوتي", "الواي فاي والشبكة", new Node[]{n("wifi_disconnect", "ssid", "")}, new Node[]{n("speak", "text", "النت فصل")}, new Node[]{}));
+        list.add(r("rc_63", "اتصال وشاشة مقفولة ← إشعار", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("notify", "title", "شبكة", "text", "اتصلت وشاشتك مقفولة")}, new Node[]{n("screen_locked")}));
+        list.add(r("rc_64", "شبكة الشغل ← فتح تطبيق الشغل", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("launch", "pkg", "com.microsoft.teams", "app", "تيمز")}, new Node[]{n("days", "days", "1,2,3,4,5")}));
+        list.add(r("rc_65", "فصل الواي فاي ← اهتزاز", "الواي فاي والشبكة", new Node[]{n("wifi_disconnect", "ssid", "")}, new Node[]{n("vibrate", "ms", "250")}, new Node[]{}));
+        list.add(r("rc_66", "اتصال بشبكة ← واتساب", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("launch", "pkg", "com.whatsapp", "app", "واتساب")}, new Node[]{}));
+        list.add(r("rc_67", "اتصال بشبكة ← صوت الوسائط ٧٠", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("volume", "stream", "media", "percent", "70")}, new Node[]{}));
+        list.add(r("rc_68", "اتصال بالشبكة ← سطوع ٩٠", "الواي فاي والشبكة", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("brightness", "percent", "90")}, new Node[]{n("time_between", "from", "18:00", "to", "23:00")}));
+        list.add(r("rc_69", "بلوتوث العربية ← خرائط وسطوع", "البلوتوث والقيادة", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("launch", "pkg", "com.google.android.apps.maps", "app", "خرائط جوجل"), n("brightness", "percent", "90"), n("notify", "title", "وصلت العربية", "text", "فتحت الخرائط")}, new Node[]{}));
+        list.add(r("rc_70", "فصل البلوتوث ← رجّع السطوع", "البلوتوث والقيادة", new Node[]{n("bt_disconnect", "device", "")}, new Node[]{n("brightness", "percent", "60")}, new Node[]{}));
+        list.add(r("rc_71", "بلوتوث السماعة ← صوت عالي", "البلوتوث والقيادة", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("volume", "stream", "media", "percent", "90")}, new Node[]{}));
+        list.add(r("rc_72", "فصل السماعة ← صوت هادي", "البلوتوث والقيادة", new Node[]{n("bt_disconnect", "device", "")}, new Node[]{n("volume", "stream", "media", "percent", "40")}, new Node[]{}));
+        list.add(r("rc_73", "بلوتوث العربية ← قراءة جاهز", "البلوتوث والقيادة", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("speak", "text", "جاهز للقيادة")}, new Node[]{}));
+        list.add(r("rc_74", "بلوتوث ← إشعار باسم الجهاز", "البلوتوث والقيادة", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("notify", "title", "بلوتوث", "text", "اتوصل جهاز")}, new Node[]{}));
+        list.add(r("rc_75", "فصل البلوتوث ← إشعار", "البلوتوث والقيادة", new Node[]{n("bt_disconnect", "device", "")}, new Node[]{n("notify", "title", "بلوتوث", "text", "الجهاز اتفصل")}, new Node[]{}));
+        list.add(r("rc_76", "بلوتوث ليلًا ← صامت", "البلوتوث والقيادة", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{n("time_between", "from", "22:00", "to", "06:00")}));
+        list.add(r("rc_77", "بلوتوث العربية ← عدم إزعاج", "البلوتوث والقيادة", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("dnd", "state", "on")}, new Node[]{}));
+        list.add(r("rc_78", "فصل البلوتوث ← خلصت القيادة", "البلوتوث والقيادة", new Node[]{n("bt_disconnect", "device", "")}, new Node[]{n("vibrate", "ms", "150"), n("notify", "title", "خلصت القيادة", "text", "البلوتوث اتفصل")}, new Node[]{}));
+        list.add(r("rc_79", "بلوتوث ← تشغيل الواي فاي", "البلوتوث والقيادة", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("wifi", "state", "on")}, new Node[]{}));
+        list.add(r("rc_80", "فصل البلوتوث ← إيقاف الواي فاي", "البلوتوث والقيادة", new Node[]{n("bt_disconnect", "device", "")}, new Node[]{n("wifi", "state", "off")}, new Node[]{}));
+        list.add(r("rc_81", "بلوتوث في الشغل ← سطوع ٧٠", "البلوتوث والقيادة", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("brightness", "percent", "70")}, new Node[]{n("days", "days", "1,2,3,4,5")}));
+        list.add(r("rc_82", "بلوتوث في البيت ← واتساب", "البلوتوث والقيادة", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("launch", "pkg", "com.whatsapp", "app", "واتساب")}, new Node[]{n("wifi_ssid", "ssid", "")}));
+        list.add(r("rc_83", "فصل البلوتوث صباحًا ← تذكير", "البلوتوث والقيادة", new Node[]{n("bt_disconnect", "device", "")}, new Node[]{n("notify", "title", "البلوتوث فصل", "text", "راجعه لو محتاجه")}, new Node[]{n("time_between", "from", "06:00", "to", "12:00")}));
+        list.add(r("rc_84", "بلوتوث ← صوت المنبه ١٠٠", "البلوتوث والقيادة", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("volume", "stream", "alarm", "percent", "100")}, new Node[]{}));
+        list.add(r("rc_85", "فصل البلوتوث ← صوت المنبه ٧٠", "البلوتوث والقيادة", new Node[]{n("bt_disconnect", "device", "")}, new Node[]{n("volume", "stream", "alarm", "percent", "70")}, new Node[]{}));
+        list.add(r("rc_86", "بداية يوم العمل ← سطوع وصوت", "الشغل والمركز", new Node[]{n("time", "time", "08:00", "days", "1,2,3,4,5")}, new Node[]{n("brightness", "percent", "80"), n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_87", "نهاية يوم العمل ← إشعار", "الشغل والمركز", new Node[]{n("time", "time", "16:00", "days", "1,2,3,4,5")}, new Node[]{n("notify", "title", "خلصت الشغل", "text", "وقت الراحة")}, new Node[]{}));
+        list.add(r("rc_88", "فتح تطبيق الشغل ← عدم إزعاج", "الشغل والمركز", new Node[]{n("app_open", "pkg", "com.microsoft.teams", "app", "تيمز")}, new Node[]{n("dnd", "state", "on")}, new Node[]{}));
+        list.add(r("rc_89", "فتح تطبيق الشغل ← صوت الوسائط ٣٠", "الشغل والمركز", new Node[]{n("app_open", "pkg", "com.microsoft.teams", "app", "تيمز")}, new Node[]{n("volume", "stream", "media", "percent", "30")}, new Node[]{}));
+        list.add(r("rc_90", "فتح واتساب ← صوت الرنين ١٠٠", "الشغل والمركز", new Node[]{n("app_open", "pkg", "com.whatsapp", "app", "واتساب")}, new Node[]{n("volume", "stream", "ring", "percent", "100")}, new Node[]{}));
+        list.add(r("rc_91", "فتح يوتيوب ← سطوع وصوت", "الشغل والمركز", new Node[]{n("app_open", "pkg", "com.google.android.youtube", "app", "يوتيوب")}, new Node[]{n("brightness", "percent", "90"), n("volume", "stream", "media", "percent", "70")}, new Node[]{}));
+        list.add(r("rc_92", "فتح الكاميرا ← سطوع ١٠٠", "الشغل والمركز", new Node[]{n("app_open", "pkg", "com.google.android.GoogleCamera", "app", "الكاميرا")}, new Node[]{n("brightness", "percent", "100")}, new Node[]{}));
+        list.add(r("rc_93", "فتح الخرائط ← سطوع ٩٠", "الشغل والمركز", new Node[]{n("app_open", "pkg", "com.google.android.apps.maps", "app", "خرائط جوجل")}, new Node[]{n("brightness", "percent", "90")}, new Node[]{}));
+        list.add(r("rc_94", "فتح تطبيق البنك ← إشعار أمان", "الشغل والمركز", new Node[]{n("app_open", "pkg", "com.bank", "app", "البنك")}, new Node[]{n("notify", "title", "أمان", "text", "انت فاتح تطبيق بنك")}, new Node[]{}));
+        list.add(r("rc_95", "وصلت المركز ← تذكير حضور", "الشغل والمركز", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("notify", "title", "وصلت المركز", "text", "سجّل حضورك")}, new Node[]{n("days", "days", "1,2,3,4,5")}));
+        list.add(r("rc_96", "نهاية الدوام ← صامت", "الشغل والمركز", new Node[]{n("time", "time", "16:05", "days", "1,2,3,4,5")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_97", "قبل الدوام ← تذكير", "الشغل والمركز", new Node[]{n("time", "time", "07:30", "days", "1,2,3,4,5")}, new Node[]{n("notify", "title", "قرب الدوام", "text", "٣٠ دقيقة وتبدأ")}, new Node[]{}));
+        list.add(r("rc_98", "اجتماع الصبح ← عدم إزعاج", "الشغل والمركز", new Node[]{n("time", "time", "09:00", "days", "1,2,3,4,5")}, new Node[]{n("dnd", "state", "on"), n("vibrate", "ms", "200")}, new Node[]{}));
+        list.add(r("rc_99", "بعد الاجتماع ← رجّع الإزعاج", "الشغل والمركز", new Node[]{n("time", "time", "10:00", "days", "1,2,3,4,5")}, new Node[]{n("dnd", "state", "off")}, new Node[]{}));
+        list.add(r("rc_100", "فتح تطبيق الملفات ← سطوع ٧٠", "الشغل والمركز", new Node[]{n("app_open", "pkg", "com.google.android.documentsui", "app", "الملفات")}, new Node[]{n("brightness", "percent", "70")}, new Node[]{}));
+        list.add(r("rc_101", "فتح تطبيق الملاحظات ← اهتزاز", "الشغل والمركز", new Node[]{n("app_open", "pkg", "com.google.android.keep", "app", "الملاحظات")}, new Node[]{n("vibrate", "ms", "100")}, new Node[]{}));
+        list.add(r("rc_102", "فتح تطبيق التدريب ← تحفيز", "الشغل والمركز", new Node[]{n("app_open", "pkg", "com.google.android.apps.classroom", "app", "كلاس روم")}, new Node[]{n("speak", "text", "بالتوفيق في شغلك")}, new Node[]{}));
+        list.add(r("rc_103", "فتح تطبيق الشغل ← تركيز كامل", "التركيز وعدم الإزعاج", new Node[]{n("app_open", "pkg", "com.google.android.apps.docs", "app", "جوجل درايف")}, new Node[]{n("dnd", "state", "on"), n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_104", "قفل الشاشة بعد الظهر ← عدم إزعاج", "التركيز وعدم الإزعاج", new Node[]{n("screen_off")}, new Node[]{n("dnd", "state", "on")}, new Node[]{n("time_between", "from", "13:00", "to", "16:00")}));
+        list.add(r("rc_105", "فتح الشاشة صباحًا ← إيقاف الإزعاج", "التركيز وعدم الإزعاج", new Node[]{n("screen_on")}, new Node[]{n("dnd", "state", "off")}, new Node[]{n("time_between", "from", "06:00", "to", "09:00")}));
+        list.add(r("rc_106", "فتح تطبيق المذاكرة ← صامت", "التركيز وعدم الإزعاج", new Node[]{n("app_open", "pkg", "com.google.android.apps.classroom", "app", "كلاس روم")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_107", "الشاحن وقت التركيز ← عدم إزعاج", "التركيز وعدم الإزعاج", new Node[]{n("charger_on")}, new Node[]{n("dnd", "state", "on")}, new Node[]{n("time_between", "from", "09:00", "to", "14:00")}));
+        list.add(r("rc_108", "مكالمة وقت التركيز ← اهتزاز", "التركيز وعدم الإزعاج", new Node[]{n("call_in", "who", "")}, new Node[]{n("vibrate", "ms", "250"), n("ringer", "mode", "vibrate")}, new Node[]{n("days", "days", "1,2,3,4,5")}));
+        list.add(r("rc_109", "انتهاء المكالمة ← رجّع الصوت", "التركيز وعدم الإزعاج", new Node[]{n("call_end")}, new Node[]{n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_110", "منتصف الليل ← عدم إزعاج كامل", "التركيز وعدم الإزعاج", new Node[]{n("time", "time", "23:59", "days", "")}, new Node[]{n("dnd", "state", "on"), n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_111", "بداية الأسبوع ← خطة", "التركيز وعدم الإزعاج", new Node[]{n("time", "time", "08:00", "days", "1")}, new Node[]{n("notify", "title", "أسبوع جديد", "text", "رتّب أولوياتك")}, new Node[]{}));
+        list.add(r("rc_112", "فتح تطبيق الألعاب ← صامت وسطوع", "التركيز وعدم الإزعاج", new Node[]{n("app_open", "pkg", "com.king.candycrushsaga", "app", "لعبة")}, new Node[]{n("ringer", "mode", "silent"), n("brightness", "percent", "70")}, new Node[]{}));
+        list.add(r("rc_113", "قفل الشاشة ← توفير سطوع", "التركيز وعدم الإزعاج", new Node[]{n("screen_off")}, new Node[]{n("brightness", "percent", "20")}, new Node[]{n("battery_min", "percent", "0")}));
+        list.add(r("rc_114", "فتح الشاشة ببطارية منخفضة ← سطوع ٥٠", "التركيز وعدم الإزعاج", new Node[]{n("screen_on")}, new Node[]{n("brightness", "percent", "50")}, new Node[]{n("battery_min", "percent", "20")}));
+        list.add(r("rc_115", "فتح تطبيق القراءة ← هدوء", "التركيز وعدم الإزعاج", new Node[]{n("app_open", "pkg", "com.google.android.apps.books", "app", "كتب جوجل")}, new Node[]{n("dnd", "state", "on"), n("brightness", "percent", "60")}, new Node[]{}));
+        list.add(r("rc_116", "اتصال بالشبكة صباحًا ← صامت", "التركيز وعدم الإزعاج", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{n("time_between", "from", "09:00", "to", "12:00")}));
+        list.add(r("rc_117", "انتهاء مكالمة ليلًا ← صامت واهتزاز", "التركيز وعدم الإزعاج", new Node[]{n("call_end")}, new Node[]{n("ringer", "mode", "silent"), n("vibrate", "ms", "100")}, new Node[]{n("time_between", "from", "22:00", "to", "06:00")}));
+        list.add(r("rc_118", "فتح تطبيق الاجتماعات ← صوت ٦٠", "التركيز وعدم الإزعاج", new Node[]{n("app_open", "pkg", "us.zoom.videomeetings", "app", "زووم")}, new Node[]{n("volume", "stream", "media", "percent", "60")}, new Node[]{}));
+        list.add(r("rc_119", "فتح تطبيق الاجتماعات ← إيقاف الإزعاج", "التركيز وعدم الإزعاج", new Node[]{n("app_open", "pkg", "us.zoom.videomeetings", "app", "زووم")}, new Node[]{n("dnd", "state", "off")}, new Node[]{}));
+        list.add(r("rc_120", "مكالمة واردة ← سطوع خفيف", "المكالمات", new Node[]{n("call_in", "who", "")}, new Node[]{n("brightness", "percent", "40"), n("vibrate", "ms", "300")}, new Node[]{}));
+        list.add(r("rc_121", "انتهاء المكالمة ← رجّع السطوع", "المكالمات", new Node[]{n("call_end")}, new Node[]{n("brightness", "percent", "70")}, new Node[]{}));
+        list.add(r("rc_122", "مكالمة من رقم معين ← إشعار", "المكالمات", new Node[]{n("call_in", "who", "010")}, new Node[]{n("notify", "title", "مكالمة مهمة", "text", "رقم من قائمتك بيتصل")}, new Node[]{}));
+        list.add(r("rc_123", "مكالمة ليلًا ← اهتزاز فقط", "المكالمات", new Node[]{n("call_in", "who", "")}, new Node[]{n("ringer", "mode", "vibrate")}, new Node[]{n("time_between", "from", "23:00", "to", "06:00")}));
+        list.add(r("rc_124", "مكالمة نهارًا ← رنين كامل", "المكالمات", new Node[]{n("call_in", "who", "")}, new Node[]{n("volume", "stream", "ring", "percent", "100")}, new Node[]{n("time_between", "from", "07:00", "to", "22:00")}));
+        list.add(r("rc_125", "بعد المكالمة ← قراءة انتهت", "المكالمات", new Node[]{n("call_end")}, new Node[]{n("speak", "text", "انتهت المكالمة")}, new Node[]{}));
+        list.add(r("rc_126", "بعد مكالمة ليلًا ← صامت", "المكالمات", new Node[]{n("call_end")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{n("time_between", "from", "22:00", "to", "06:00")}));
+        list.add(r("rc_127", "مكالمة والشاشة مقفولة ← اهتزاز", "المكالمات", new Node[]{n("call_in", "who", "")}, new Node[]{n("vibrate", "ms", "500")}, new Node[]{n("screen_locked")}));
+        list.add(r("rc_128", "مكالمة على الشاحن ← إشعار", "المكالمات", new Node[]{n("call_in", "who", "")}, new Node[]{n("notify", "title", "مكالمة", "text", "بتتكلم والموبايل بيشحن")}, new Node[]{}));
+        list.add(r("rc_129", "بعد المكالمة ← إيقاف الإزعاج", "المكالمات", new Node[]{n("call_end")}, new Node[]{n("dnd", "state", "off")}, new Node[]{}));
+        list.add(r("rc_130", "مكالمة في العمل ← سطوع ٧٠", "المكالمات", new Node[]{n("call_in", "who", "")}, new Node[]{n("brightness", "percent", "70")}, new Node[]{n("days", "days", "1,2,3,4,5")}));
+        list.add(r("rc_131", "مكالمة في الأجازة ← سطوع ٦٠", "المكالمات", new Node[]{n("call_in", "who", "")}, new Node[]{n("brightness", "percent", "60")}, new Node[]{n("days", "days", "6,7")}));
+        list.add(r("rc_132", "بعد مكالمة ← راجع مهامك", "المكالمات", new Node[]{n("call_end")}, new Node[]{n("notify", "title", "خلصت المكالمة", "text", "راجع مهامك")}, new Node[]{n("battery_min", "percent", "30")}));
+        list.add(r("rc_133", "مكالمة واردة ← إيقاف عدم الإزعاج", "المكالمات", new Node[]{n("call_in", "who", "")}, new Node[]{n("dnd", "state", "off")}, new Node[]{}));
+        list.add(r("rc_134", "بعد المكالمة ← صوت الوسائط ٥٠", "المكالمات", new Node[]{n("call_end")}, new Node[]{n("volume", "stream", "media", "percent", "50")}, new Node[]{}));
+        list.add(r("rc_135", "مكالمة ← اهتزاز خفيف", "المكالمات", new Node[]{n("call_in", "who", "")}, new Node[]{n("vibrate", "ms", "120")}, new Node[]{}));
+        list.add(r("rc_136", "انتهاء المكالمة ← تأكيد", "المكالمات", new Node[]{n("call_end")}, new Node[]{n("notify", "title", "المكالمة خلصت", "text", "السجل محدّث")}, new Node[]{n("battery_min", "percent", "50")}));
+        list.add(r("rc_137", "قفل الشاشة ← إشعار قفل", "الأمان والقفل", new Node[]{n("screen_off")}, new Node[]{n("notify", "title", "الشاشة اتقفلت", "text", "الموبايل مقفول")}, new Node[]{}));
+        list.add(r("rc_138", "قفل الشاشة ← صوت الوسائط صفر", "الأمان والقفل", new Node[]{n("screen_off")}, new Node[]{n("volume", "stream", "media", "percent", "0")}, new Node[]{}));
+        list.add(r("rc_139", "فتح الشاشة ← صوت الوسائط ٦٠", "الأمان والقفل", new Node[]{n("screen_on")}, new Node[]{n("volume", "stream", "media", "percent", "60")}, new Node[]{}));
+        list.add(r("rc_140", "قفل الشاشة ليلًا ← عدم إزعاج", "الأمان والقفل", new Node[]{n("screen_off")}, new Node[]{n("dnd", "state", "on")}, new Node[]{n("time_between", "from", "21:00", "to", "05:00")}));
+        list.add(r("rc_141", "قفل الشاشة ← إيقاف الواي فاي", "الأمان والقفل", new Node[]{n("screen_off")}, new Node[]{n("wifi", "state", "off")}, new Node[]{n("time_between", "from", "00:00", "to", "05:00")}));
+        list.add(r("rc_142", "فتح الشاشة صباحًا ← إشعار أمان", "الأمان والقفل", new Node[]{n("screen_on")}, new Node[]{n("notify", "title", "صباح الخير", "text", "الشاشة اتفتحت")}, new Node[]{n("time_between", "from", "05:00", "to", "08:00")}));
+        list.add(r("rc_143", "قفل الشاشة ← سطوع ٢٠", "الأمان والقفل", new Node[]{n("screen_off")}, new Node[]{n("brightness", "percent", "20")}, new Node[]{}));
+        list.add(r("rc_144", "فتح الشاشة ← سطوع ٨٠", "الأمان والقفل", new Node[]{n("screen_on")}, new Node[]{n("brightness", "percent", "80")}, new Node[]{n("time_between", "from", "06:00", "to", "18:00")}));
+        list.add(r("rc_145", "قفل الشاشة بعد منتصف الليل ← صامت", "الأمان والقفل", new Node[]{n("screen_off")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{n("time_between", "from", "00:00", "to", "04:00")}));
+        list.add(r("rc_146", "الشاحن مع قفل الشاشة ← اهتزاز تأكيد", "الأمان والقفل", new Node[]{n("charger_on")}, new Node[]{n("vibrate", "ms", "120")}, new Node[]{n("screen_locked")}));
+        list.add(r("rc_147", "فصل الشاحن مع قفل الشاشة ← إشعار", "الأمان والقفل", new Node[]{n("charger_off")}, new Node[]{n("notify", "title", "الشاحن اتفصل", "text", "راجع الوصلة")}, new Node[]{n("screen_locked")}));
+        list.add(r("rc_148", "قفل الشاشة في العمل ← صامت", "الأمان والقفل", new Node[]{n("screen_off")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{n("days", "days", "1,2,3,4,5")}));
+        list.add(r("rc_149", "قفل الشاشة في الأجازة ← عادي", "الأمان والقفل", new Node[]{n("screen_off")}, new Node[]{n("ringer", "mode", "normal")}, new Node[]{n("days", "days", "6,7")}));
+        list.add(r("rc_150", "فتح الشاشة ليلًا ← سطوع ٢٥", "الأمان والقفل", new Node[]{n("screen_on")}, new Node[]{n("brightness", "percent", "25")}, new Node[]{n("time_between", "from", "23:00", "to", "04:00")}));
+        list.add(r("rc_151", "قفل الشاشة ← إيقاف البلوتوث", "الأمان والقفل", new Node[]{n("screen_off")}, new Node[]{n("bt", "state", "off")}, new Node[]{n("time_between", "from", "23:00", "to", "06:00")}));
+        list.add(r("rc_152", "فتح الشاشة ← تشغيل الواي فاي", "الأمان والقفل", new Node[]{n("screen_on")}, new Node[]{n("wifi", "state", "on")}, new Node[]{n("time_between", "from", "07:00", "to", "09:00")}));
+        list.add(r("rc_153", "قفل الشاشة ← إشعار توفير طاقة", "الأمان والقفل", new Node[]{n("screen_off")}, new Node[]{n("notify", "title", "توفير", "text", "الموبايل في وضع التوفير")}, new Node[]{n("battery_min", "percent", "15")}));
+        list.add(r("rc_154", "شبكة الفندق ← صامت", "السفر", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_155", "فصل الشبكة في السفر ← إشعار", "السفر", new Node[]{n("wifi_disconnect", "ssid", "")}, new Node[]{n("notify", "title", "بره الشبكة", "text", "راجع بياناتك")}, new Node[]{}));
+        list.add(r("rc_156", "بلوتوث في السفر ← خرائط", "السفر", new Node[]{n("bt_connect", "device", "")}, new Node[]{n("launch", "pkg", "com.google.android.apps.maps", "app", "خرائط جوجل")}, new Node[]{}));
+        list.add(r("rc_157", "الساعة ٦ في السفر ← إشعار فطار", "السفر", new Node[]{n("time", "time", "06:30", "days", "")}, new Node[]{n("notify", "title", "صباح السفر", "text", "ابدأ يومك")}, new Node[]{}));
+        list.add(r("rc_158", "شحن في السفر ← توفير طاقة", "السفر", new Node[]{n("charger_on")}, new Node[]{n("brightness", "percent", "60")}, new Node[]{}));
+        list.add(r("rc_159", "بطارية ٥٠ في السفر ← إشعار", "السفر", new Node[]{n("battery_below", "percent", "50")}, new Node[]{n("notify", "title", "نص البطارية", "text", "دور على شاحن")}, new Node[]{}));
+        list.add(r("rc_160", "فتح تطبيق الحجز ← سطوع ٨٠", "السفر", new Node[]{n("app_open", "pkg", "com.booking", "app", "بوكينج")}, new Node[]{n("brightness", "percent", "80")}, new Node[]{}));
+        list.add(r("rc_161", "فتح تطبيق الخرائط في السفر ← صوت الوسائط ٧٠", "السفر", new Node[]{n("app_open", "pkg", "com.google.android.apps.maps", "app", "خرائط جوجل")}, new Node[]{n("volume", "stream", "media", "percent", "70")}, new Node[]{n("time_between", "from", "06:00", "to", "22:00")}));
+        list.add(r("rc_162", "اتصال بشبكة ← فتح تطبيق الرحلات", "السفر", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("launch", "pkg", "com.google.android.apps.maps", "app", "خرائط جوجل")}, new Node[]{}));
+        list.add(r("rc_163", "مكالمة في السفر ← رنين كامل", "السفر", new Node[]{n("call_in", "who", "")}, new Node[]{n("volume", "stream", "ring", "percent", "100")}, new Node[]{}));
+        list.add(r("rc_164", "قفل الشاشة في السفر ← توفير", "السفر", new Node[]{n("screen_off")}, new Node[]{n("brightness", "percent", "20"), n("wifi", "state", "off")}, new Node[]{}));
+        list.add(r("rc_165", "الصبح في السفر ← ترحيب", "السفر", new Node[]{n("time", "time", "07:00", "days", "")}, new Node[]{n("speak", "text", "صباح الخير، يوم سفر سعيد")}, new Node[]{}));
+        list.add(r("rc_166", "فصل الشاحن في السفر ← تذكير", "السفر", new Node[]{n("charger_off")}, new Node[]{n("notify", "title", "خد الشاحن", "text", "متنساه في الفندق")}, new Node[]{}));
+        list.add(r("rc_167", "بطارية ٢٠ في السفر ← سطوع ٢٠", "السفر", new Node[]{n("battery_below", "percent", "20")}, new Node[]{n("brightness", "percent", "20")}, new Node[]{}));
+        list.add(r("rc_168", "شبكة المطار ← إشعار", "السفر", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("notify", "title", "المطار", "text", "اتصلت بشبكة المطار")}, new Node[]{}));
+        list.add(r("rc_169", "فتح تطبيق الترجمة ← صوت ٥٠", "السفر", new Node[]{n("app_open", "pkg", "com.google.android.apps.translate", "app", "الترجمة")}, new Node[]{n("volume", "stream", "media", "percent", "50")}, new Node[]{}));
+        list.add(r("rc_170", "فصل البلوتوث في السفر ← إشعار", "السفر", new Node[]{n("bt_disconnect", "device", "")}, new Node[]{n("notify", "title", "بلوتوث", "text", "الجهاز اتفصل وانت مسافر")}, new Node[]{}));
+        list.add(r("rc_171", "السحور ← تذكير", "رمضان", new Node[]{n("time", "time", "02:30", "days", "")}, new Node[]{n("notify", "title", "السحور", "text", "وقت السحور")}, new Node[]{}));
+        list.add(r("rc_172", "الإمساك ← إشعار", "رمضان", new Node[]{n("time", "time", "04:00", "days", "")}, new Node[]{n("notify", "title", "الإمساك", "text", "امسك عن الأكل والشرب"), n("speak", "text", "الإمساك")}, new Node[]{}));
+        list.add(r("rc_173", "قبل الإمساك بـ١٥ دقيقة ← تنبيه", "رمضان", new Node[]{n("time", "time", "03:45", "days", "")}, new Node[]{n("vibrate", "ms", "400"), n("notify", "title", "١٥ دقيقة", "text", "قرب الإمساك")}, new Node[]{}));
+        list.add(r("rc_174", "الفجر في رمضان ← صامت", "رمضان", new Node[]{n("time", "time", "04:05", "days", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_175", "الظهر في رمضان ← إشعار صيام", "رمضان", new Node[]{n("time", "time", "12:00", "days", "")}, new Node[]{n("notify", "title", "صيام مقبول", "text", "كمّل يومك")}, new Node[]{}));
+        list.add(r("rc_176", "العصر في رمضان ← ترحيب", "رمضان", new Node[]{n("time", "time", "15:30", "days", "")}, new Node[]{n("speak", "text", "قرب الفطار")}, new Node[]{}));
+        list.add(r("rc_177", "قبل الفطار بـ٣٠ دقيقة ← تجهيز", "رمضان", new Node[]{n("time", "time", "17:30", "days", "")}, new Node[]{n("notify", "title", "قرب الفطار", "text", "٣٠ دقيقة")}, new Node[]{}));
+        list.add(r("rc_178", "الفطار ← إشعار", "رمضان", new Node[]{n("time", "time", "18:00", "days", "")}, new Node[]{n("notify", "title", "الفطار", "text", "إفطار شهي"), n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_179", "بعد الفطار ← رجّع الصوت", "رمضان", new Node[]{n("time", "time", "18:30", "days", "")}, new Node[]{n("ringer", "mode", "normal"), n("volume", "stream", "media", "percent", "60")}, new Node[]{}));
+        list.add(r("rc_180", "التراويح ← صامت", "رمضان", new Node[]{n("time", "time", "20:00", "days", "")}, new Node[]{n("ringer", "mode", "silent")}, new Node[]{}));
+        list.add(r("rc_181", "بعد التراويح ← عادي", "رمضان", new Node[]{n("time", "time", "21:30", "days", "")}, new Node[]{n("ringer", "mode", "normal")}, new Node[]{}));
+        list.add(r("rc_182", "العشر الأواخر ← تذكير قيام", "رمضان", new Node[]{n("time", "time", "22:00", "days", "")}, new Node[]{n("notify", "title", "قيام", "text", "قيام الليل")}, new Node[]{}));
+        list.add(r("rc_183", "السحور ← سطوع خفيف", "رمضان", new Node[]{n("time", "time", "02:25", "days", "")}, new Node[]{n("brightness", "percent", "30")}, new Node[]{}));
+        list.add(r("rc_184", "بطارية منخفضة في رمضان ← توفير", "رمضان", new Node[]{n("battery_below", "percent", "25")}, new Node[]{n("brightness", "percent", "25")}, new Node[]{}));
+        list.add(r("rc_185", "فتح تطبيق القرآن في رمضان ← سطوع ٧٠", "رمضان", new Node[]{n("app_open", "pkg", "com.quran.labs.androidquran", "app", "القرآن")}, new Node[]{n("brightness", "percent", "70")}, new Node[]{}));
+        list.add(r("rc_186", "مكالمة قبل الفطار ← اهتزاز", "رمضان", new Node[]{n("call_in", "who", "")}, new Node[]{n("ringer", "mode", "vibrate")}, new Node[]{n("time_between", "from", "17:30", "to", "18:05")}));
+        list.add(r("rc_187", "شبكة البيت في رمضان ← إشعار فطار", "رمضان", new Node[]{n("wifi_connect", "ssid", "")}, new Node[]{n("notify", "title", "وصلت البيت", "text", "قرب الفطار")}, new Node[]{n("time_between", "from", "16:00", "to", "18:00")}));
+        list.add(r("rc_188", "بطارية ١٠٪ ← طوارئ", "صحة الموبايل", new Node[]{n("battery_below", "percent", "10")}, new Node[]{n("brightness", "percent", "10"), n("dnd", "state", "on"), n("notify", "title", "طوارئ بطارية", "text", "اشحن فورًا")}, new Node[]{}));
+        list.add(r("rc_189", "بطارية ٥٪ ← صامت لتوفير", "صحة الموبايل", new Node[]{n("battery_below", "percent", "5")}, new Node[]{n("ringer", "mode", "silent"), n("wifi", "state", "off")}, new Node[]{}));
+        list.add(r("rc_190", "بطارية ٧٠٪ ← سطوع ٨٠", "صحة الموبايل", new Node[]{n("battery_above", "percent", "70")}, new Node[]{n("brightness", "percent", "80")}, new Node[]{}));
+        list.add(r("rc_191", "بطارية ٦٠٪ ← صوت الوسائط ٧٠", "صحة الموبايل", new Node[]{n("battery_above", "percent", "60")}, new Node[]{n("volume", "stream", "media", "percent", "70")}, new Node[]{}));
+        list.add(r("rc_192", "بطارية ٣٥٪ ← تذكير", "صحة الموبايل", new Node[]{n("battery_below", "percent", "35")}, new Node[]{n("notify", "title", "٣٥٪", "text", "راجع استخدامك")}, new Node[]{}));
+        list.add(r("rc_193", "الشاحن ← تشغيل الواي فاي", "صحة الموبايل", new Node[]{n("charger_on")}, new Node[]{n("wifi", "state", "on")}, new Node[]{}));
+        list.add(r("rc_194", "فصل الشاحن ← إيقاف الواي فاي", "صحة الموبايل", new Node[]{n("charger_off")}, new Node[]{n("wifi", "state", "off")}, new Node[]{}));
+        list.add(r("rc_195", "الشاحن ← صوت الوسائط ٥٠", "صحة الموبايل", new Node[]{n("charger_on")}, new Node[]{n("volume", "stream", "media", "percent", "50")}, new Node[]{}));
+        list.add(r("rc_196", "فصل الشاحن ← صوت المنبه ١٠٠", "صحة الموبايل", new Node[]{n("charger_off")}, new Node[]{n("volume", "stream", "alarm", "percent", "100")}, new Node[]{}));
+        list.add(r("rc_197", "قفل الشاشة ببطارية منخفضة ← إيقاف البلوتوث", "صحة الموبايل", new Node[]{n("screen_off")}, new Node[]{n("bt", "state", "off")}, new Node[]{n("battery_min", "percent", "0")}));
+        list.add(r("rc_198", "فتح الشاشة ببطارية ٨٠ ← سطوع ١٠٠", "صحة الموبايل", new Node[]{n("screen_on")}, new Node[]{n("brightness", "percent", "100")}, new Node[]{n("battery_min", "percent", "80")}));
+        list.add(r("rc_199", "بطارية ٤٥٪ ← تقليل السطوع", "صحة الموبايل", new Node[]{n("battery_below", "percent", "45")}, new Node[]{n("brightness", "percent", "55")}, new Node[]{}));
+        list.add(r("rc_200", "الشاحن مع بطارية عالية ← إشعار", "صحة الموبايل", new Node[]{n("charger_on")}, new Node[]{n("notify", "title", "الشاحن متوصل", "text", "البطارية كويسة")}, new Node[]{n("battery_min", "percent", "80")}));
+        list.add(r("rc_201", "فصل الشاحن ببطارية منخفضة ← تنبيه صوتي", "صحة الموبايل", new Node[]{n("charger_off")}, new Node[]{n("speak", "text", "البطارية محتاجة شحن")}, new Node[]{}));
+        list.add(r("rc_202", "قفل الشاشة ← صوت المنبه ٨٠", "صحة الموبايل", new Node[]{n("screen_off")}, new Node[]{n("volume", "stream", "alarm", "percent", "80")}, new Node[]{}));
+        list.add(r("rc_203", "فتح الشاشة ← صوت الرنين ٩٠", "صحة الموبايل", new Node[]{n("screen_on")}, new Node[]{n("volume", "stream", "ring", "percent", "90")}, new Node[]{}));
+        list.add(r("rc_204", "بطارية ٥٠٪ ← إشعار صحة", "صحة الموبايل", new Node[]{n("battery_below", "percent", "50")}, new Node[]{n("notify", "title", "البطارية نص", "text", "حافظ عليها")}, new Node[]{n("days", "days", "1,2,3,4,5")}));
         return list;
     }
 }

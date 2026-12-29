@@ -52,6 +52,8 @@ class Rule {
     long lastRun = 0L;
     int runCount = 0;
     String source = "manual";
+    String category = "";
+    int priority = 5;
 
     Rule() {
     }
@@ -238,6 +240,8 @@ final class RuleCodec {
             o.put("lastRun", r.lastRun);
             o.put("runCount", r.runCount);
             o.put("source", r.source);
+            o.put("category", r.category);
+            o.put("priority", r.priority);
         } catch (Exception ignored) {
         }
         return o;
@@ -253,6 +257,8 @@ final class RuleCodec {
         r.lastRun = o.optLong("lastRun", 0L);
         r.runCount = o.optInt("runCount", 0);
         r.source = o.optString("source", "manual");
+        r.category = o.optString("category", "");
+        r.priority = o.optInt("priority", 5);
         return r;
     }
 
@@ -396,6 +402,47 @@ final class Engine {
         for (Rule r : rules) if (r.enabled && r.usesTrigger(type)) out.add(r);
         return out;
     }
+
+    /** Which setting an action touches, or "" when it touches nothing shared. */
+    static String groupOf(Node a) {
+        if (a.type.equals("ringer")) return "sound";
+        if (a.type.equals("dnd")) return "sound";
+        if (a.type.equals("volume")) {
+            String st = a.get("stream");
+            if (st.equals("ring")) return "sound";
+            if (st.equals("media")) return "media";
+            return "alarm";
+        }
+        if (a.type.equals("brightness")) return "brightness";
+        if (a.type.equals("wifi")) return "wifi";
+        if (a.type.equals("bt")) return "bt";
+        return "";
+    }
+
+    /**
+     * When several rules fire together, the highest priority rule wins each setting.
+     * Returns group -> the rule allowed to change it.
+     */
+    static java.util.LinkedHashMap<String, Rule> owners(List<Rule> hits) {
+        java.util.ArrayList<Rule> sorted = new java.util.ArrayList<Rule>(hits);
+        java.util.Collections.sort(sorted, new java.util.Comparator<Rule>() {
+            @Override
+            public int compare(Rule a, Rule b) {
+                if (a.priority != b.priority) return b.priority - a.priority;
+                return 0;
+            }
+        });
+        java.util.LinkedHashMap<String, Rule> out = new java.util.LinkedHashMap<String, Rule>();
+        for (Rule r : sorted) {
+            for (Node a : r.actions) {
+                String g = groupOf(a);
+                if (g.length() == 0 || out.containsKey(g)) continue;
+                out.put(g, r);
+            }
+        }
+        return out;
+    }
+
 }
 
 final class Preview {

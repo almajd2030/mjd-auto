@@ -115,6 +115,39 @@ public class RuleEditActivity extends Activity {
         nameField = Ui.field(this, "مثال: وضع الليل");
         nameField.setText(rule.name);
         body.addView(nameField);
+        body.addView(Ui.gap(this, 10));
+
+        final TextView prioLabel = Ui.text(this, "", 13, Ui.GOLD, true);
+        body.addView(prioLabel);
+        final android.widget.SeekBar prio = new android.widget.SeekBar(this);
+        prio.setMax(9);
+        prio.setProgress(Math.max(0, Math.min(9, rule.priority - 1)));
+        final Runnable showPrio = new Runnable() {
+            @Override
+            public void run() {
+                rule.priority = prio.getProgress() + 1;
+                prioLabel.setText("الأولوية: " + rule.priority
+                        + (rule.priority >= 8 ? "  (الأعلى — بيغلب غيره عند التعارض)"
+                        : rule.priority <= 3 ? "  (الأقل — بيتخطّى عند التعارض)" : ""));
+            }
+        };
+        prio.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar sb, int p, boolean fromUser) {
+                showPrio.run();
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar sb) {
+            }
+        });
+        showPrio.run();
+        body.addView(prio, Ui.full());
+        body.addView(Ui.muted(this, "لو أكتر من أمر اشتغلوا في نفس اللحظة وبيغيّروا نفس الإعداد، الأعلى أولوية هو اللي ينفّذ."));
         body.addView(Ui.gap(this, 14));
 
         section("المُشغّلات", "إيه اللي يشغّل الأمر؟ (ممكن أكتر من مُشغّل)", rule.triggers, Specs.TRIGGERS);

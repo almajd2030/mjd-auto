@@ -62,6 +62,21 @@ public class UiTest {
         return null;
     }
 
+    private static android.widget.EditText findEdit(View root, String hintPart) {
+        if (root instanceof android.widget.EditText) {
+            CharSequence h = ((android.widget.EditText) root).getHint();
+            if (h != null && h.toString().contains(hintPart)) return (android.widget.EditText) root;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) root;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.widget.EditText r = findEdit(g.getChildAt(i), hintPart);
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
     private static void shot(Activity a, String name) throws Exception {
         View root = a.getWindow().getDecorView();
         root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
@@ -91,10 +106,10 @@ public class UiTest {
         MainActivity main = c.get();
         assertNotNull("main activity created", main);
         Store store = Store.get(main);
-        assertEquals("first launch seeds ten ready rules", 10, store.rules().size());
+        assertEquals("first launch seeds the ready set", Recipes.SEED.length, store.rules().size());
         int enabled = 0;
         for (Rule r : store.rules()) if (r.enabled) enabled++;
-        assertEquals("seeded rules are enabled", 10, enabled);
+        assertEquals("seeded rules are enabled", Recipes.SEED.length, enabled);
         assertFalse("first launch log is not empty", LogStore.all(main).isEmpty());
         assertNotNull("title found", findText(main.getWindow().getDecorView(), "أتمتة المجد"));
         assertNotNull("setup card found",
@@ -115,7 +130,15 @@ public class UiTest {
         TextView libTab = findText(main.getWindow().getDecorView(), "المكتبة");
         assertNotNull(libTab);
         ((View) libTab.getParent()).performClick();
+        assertNotNull("library sections shown",
+                findText(main.getWindow().getDecorView(), "الشحن والبطارية  (17)"));
         shot(main, "03_library");
+
+        android.widget.EditText search = findEdit(main.getWindow().getDecorView(), "دوّر");
+        assertNotNull("library search box found", search);
+        search.setText("بطارية");
+        shot(main, "03b_library_search");
+        search.setText("");
 
         TextView logTab = findText(main.getWindow().getDecorView(), "السجل");
         assertNotNull(logTab);
