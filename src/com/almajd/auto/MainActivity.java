@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
         }
         setContentView(buildShell());
         Store.get(this).addListener(listener);
+        Store.get(this).ensureSeeded(this);
         if (Store.get(this).masterOn()) AutomationService.start(this);
         rebuild();
     }
@@ -63,6 +64,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (setupStep >= 0 && setupWaiting) {
+            setupWaiting = false;
+            setupStep++;
+            advanceSetup();
+            return;
+        }
         rebuild();
     }
 
@@ -171,6 +178,9 @@ public class MainActivity extends Activity {
     // ---------------- rules ----------------
 
     private void buildRules() {
+        content.addView(setupCard());
+        content.addView(Ui.gap(this, 12));
+
         LinearLayout nl = Ui.card(this);
         nl.addView(Ui.text(this, "اكتب أمرك بالعربي", 15, Ui.TEXT, true));
         nl.addView(Ui.muted(this, "مثال: لما البطارية تنزل تحت ٢٠٪ خلّي الموبايل يوفر طاقة وبلّغني"));
@@ -219,6 +229,167 @@ public class MainActivity extends Activity {
         for (final Rule r : rules) {
             content.addView(ruleCard(r));
             content.addView(Ui.gap(this, 10));
+        }
+    }
+
+    // ---------------- one-tap setup ----------------
+
+    private static final int S_RUNTIME = 0;
+    private static final int S_EXACT = 1;
+    private static final int S_DND = 2;
+    private static final int S_WRITE = 3;
+    private static final int S_USAGE = 4;
+    private static final int S_OVERLAY = 5;
+    private static final int S_BATTERY = 6;
+    private static final int STEP_COUNT = 7;
+
+    private int setupStep = -1;
+    private boolean setupWaiting = false;
+
+    private String[] runtimePerms() {
+        java.util.ArrayList<String> l = new java.util.ArrayList<String>();
+        if (Build.VERSION.SDK_INT >= 33) l.add("android.permission.POST_NOTIFICATIONS");
+        l.add("android.permission.ACCESS_FINE_LOCATION");
+        l.add("android.permission.READ_PHONE_STATE");
+        if (Build.VERSION.SDK_INT >= 31) l.add("android.permission.BLUETOOTH_CONNECT");
+        return l.toArray(new String[0]);
+    }
+
+    private boolean runtimeAllGranted() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        for (String p : runtimePerms()) {
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
+        }
+        return true;
+    }
+
+    private boolean exactAlarmsOk() {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        try {
+            android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            return am != null && am.canScheduleExactAlarms();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private boolean stepGranted(int step) {
+        try {
+            if (step == S_RUNTIME) return runtimeAllGranted();
+            if (step == S_EXACT) return exactAlarmsOk();
+            if (step == S_DND) {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                return nm != null && nm.isNotificationPolicyAccessGranted();
+            }
+            if (step == S_WRITE) return Phone.canWriteSettings(this);
+            if (step == S_USAGE) return Phone.hasUsageAccess(this);
+            if (step == S_OVERLAY) return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
+            if (step == S_BATTERY) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    private String stepLabel(int step) {
+        if (step == S_RUNTIME) return "الإشعارات والموقع والمكالمات";
+        if (step == S_EXACT) return "المنبهات الدقيقة";
+        if (step == S_DND) return "عدم الإزعاج";
+        if (step == S_WRITE) return "السطوع وإعدادات النظام";
+        if (step == S_USAGE) return "معرفة التطبيق المفتوح";
+        if (step == S_OVERLAY) return "فتح التطبيقات من الخلفية";
+        if (step == S_BATTERY) return "استثناء البطارية";
+        return "";
+    }
+
+    private int missingSteps() {
+        int n = 0;
+        for (int i = 0; i < STEP_COUNT; i++) if (!stepGranted(i)) n++;
+        return n;
+    }
+
+    private View setupCard() {
+        int missing = missingSteps();
+        LinearLayout card = Ui.card(this);
+        if (missing == 0) {
+            LinearLayout row = Ui.hbox(this);
+            row.addView(Ui.pill(this, "جاهز ✓", Ui.GREEN));
+            row.addView(Ui.gapW(this, 8));
+            TextView t = Ui.text(this, "كل حاجة جاهزة — الأوامر شغالة", 14, Ui.TEXT, true);
+            row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            card.addView(row);
+            return card;
+        }
+        card.setBackground(Ui.bgStroke(0xFF16140B, Ui.GOLD_DARK, this, 18, 1));
+        card.addView(Ui.text(this, "خطوة واحدة وتكون جاهز", 15, Ui.GOLD, true));
+        card.addView(Ui.muted(this, setupStep >= 0
+                ? "خطوة " + (Math.min(setupStep, STEP_COUNT - 1) + 1) + " من " + STEP_COUNT
+                + " — " + stepLabel(Math.min(setupStep, STEP_COUNT - 1)) + ". دوس سماح وارجع للتطبيق."
+                : "هفتحلك شاشات الصلاحيات واحدة ورا التانية بالترتيب. دوس «سماح» في كل واحدة وارجع."));
+        card.addView(Ui.gap(this, 10));
+        Btn3D go = Ui.btn(this, missing + " صلاحية ناقصة — فعّل كل حاجة", Btn3D.PRIMARY);
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startSetup();
+            }
+        });
+        card.addView(go, Ui.full());
+        return card;
+    }
+
+    private void startSetup() {
+        setupStep = 0;
+        setupWaiting = false;
+        advanceSetup();
+    }
+
+    private void advanceSetup() {
+        while (setupStep >= 0 && setupStep < STEP_COUNT && stepGranted(setupStep)) setupStep++;
+        if (setupStep < 0) return;
+        if (setupStep >= STEP_COUNT) {
+            setupStep = -1;
+            Ui.toast(this, "كل حاجة جاهزة ✓");
+            rebuild();
+            return;
+        }
+        rebuild();
+        runStep(setupStep);
+    }
+
+    private void runStep(int step) {
+        try {
+            if (step == S_RUNTIME) {
+                requestPermissions(runtimePerms(), 9002);
+                return;
+            }
+            Intent i;
+            if (step == S_EXACT) {
+                i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:" + getPackageName()));
+            } else if (step == S_DND) {
+                i = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+            } else if (step == S_WRITE) {
+                i = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                        Uri.parse("package:" + getPackageName()));
+            } else if (step == S_USAGE) {
+                i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+            } else if (step == S_OVERLAY) {
+                i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName()));
+            } else {
+                i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:" + getPackageName()));
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            setupWaiting = true;
+            startActivity(i);
+        } catch (Throwable t) {
+            setupWaiting = false;
+            setupStep++;
+            advanceSetup();
         }
     }
 
@@ -522,6 +693,11 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
+        if (code == 9002 && setupStep >= 0) {
+            setupStep++;
+            advanceSetup();
+            return;
+        }
         rebuild();
     }
 }

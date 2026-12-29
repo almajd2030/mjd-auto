@@ -58,6 +58,42 @@ final class Store {
         return byId(id) != null;
     }
 
+    /** Recipes that ship enabled on first launch, so the app is useful out of the box. */
+    static final String[] SEED = {
+            "rc_charger_silent", "rc_charger_normal", "rc_battery_save", "rc_battery_full",
+            "rc_night_dnd", "rc_morning_reset", "rc_screen_off_silent", "rc_call_end_restore",
+            "rc_boot_ready", "rc_wifi_off_data",
+    };
+
+    boolean seeded() {
+        return sp.getBoolean("seeded", false);
+    }
+
+    void ensureSeeded(Context c) {
+        if (seeded()) return;
+        if (rules.isEmpty()) {
+            int added = 0;
+            for (String id : SEED) {
+                for (Rule r : Recipes.all()) {
+                    if (!r.id.equals(id)) continue;
+                    Rule copy = RuleCodec.decRule(RuleCodec.encRule(r));
+                    copy.id = "";
+                    copy.enabled = true;
+                    rules.add(copy);
+                    added++;
+                    break;
+                }
+            }
+            persist();
+            if (added > 0) {
+                List<String> line = new ArrayList<String>();
+                line.add("اتحمّلت " + added + " أوامر جاهزة وشغالة. تقدر تعدّل أو توقف أي أمر.");
+                LogStore.add(c, "أتمتة المجد جاهزة", true, line);
+            }
+        }
+        sp.edit().putBoolean("seeded", true).apply();
+    }
+
     void add(Rule r) {
         if (r.id == null || r.id.length() == 0) r.id = "r_" + UUID.randomUUID().toString().substring(0, 8);
         rules.add(r);

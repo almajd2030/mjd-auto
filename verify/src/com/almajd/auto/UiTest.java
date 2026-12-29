@@ -86,53 +86,52 @@ public class UiTest {
 
     @Test
     public void screensRender() throws Exception {
-        Store store = Store.get(Robolectric.setupActivity(Activity.class));
-        Rule r = Recipes.all().get(0);
-        Rule copy = RuleCodec.decRule(RuleCodec.encRule(r));
-        copy.id = "";
-        store.add(copy);
-        Rule night = new Rule("وضع الليل");
-        night.triggers.add(new Node("time").set("time", "23:00").set("days", ""));
-        night.actions.add(new Node("ringer").set("mode", "silent"));
-        night.actions.add(new Node("dnd").set("state", "on"));
-        night.constraints.add(new Node("time_between").set("from", "22:00").set("to", "06:00"));
-        store.add(night);
+        // first launch: nothing pre-seeded by hand — the app must fill itself
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity main = c.get();
+        assertNotNull("main activity created", main);
+        Store store = Store.get(main);
+        assertEquals("first launch seeds ten ready rules", 10, store.rules().size());
+        int enabled = 0;
+        for (Rule r : store.rules()) if (r.enabled) enabled++;
+        assertEquals("seeded rules are enabled", 10, enabled);
+        assertFalse("first launch log is not empty", LogStore.all(main).isEmpty());
+        assertNotNull("title found", findText(main.getWindow().getDecorView(), "أتمتة المجد"));
+        assertNotNull("setup card found",
+                findText(main.getWindow().getDecorView(), "خطوة واحدة وتكون جاهز"));
+        shot(main, "01_first_launch");
+
         Rule ai = new Rule("توفير الطاقة عند انخفاض البطارية");
         ai.source = "ai";
         ai.triggers.add(new Node("battery_below").set("percent", "20"));
         ai.actions.add(new Node("brightness").set("percent", "30"));
-        ai.actions.add(new Node("notify").set("title", "البطارية") .set("text", "شغّلنا التوفير"));
+        ai.actions.add(new Node("notify").set("title", "البطارية").set("text", "شغلنا التوفير"));
         store.add(ai);
-        LogStore.add(store == null ? null : Robolectric.setupActivity(Activity.class), "الشاحن ← صامت",
-                true, Firing.one("وضع الصوت صامت ← تم"));
+        shot(main, "02_main");
 
-        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
-        MainActivity main = c.get();
-        assertNotNull("main activity created", main);
-        assertNotNull("title found", findText(main.getWindow().getDecorView(), "أتمتة المجد"));
-        assertNotNull("rule card found", findText(main.getWindow().getDecorView(), "الشاحن ← صامت"));
-        shot(main, "01_main");
+        assertNotNull("seeded rule card found",
+                findText(main.getWindow().getDecorView(), "الشاحن ← صامت"));
 
         TextView libTab = findText(main.getWindow().getDecorView(), "المكتبة");
         assertNotNull(libTab);
         ((View) libTab.getParent()).performClick();
-        shot(main, "02_library");
+        shot(main, "03_library");
 
         TextView logTab = findText(main.getWindow().getDecorView(), "السجل");
         assertNotNull(logTab);
         ((View) logTab.getParent()).performClick();
-        shot(main, "03_log");
+        shot(main, "04_log");
 
         TextView permTab = findText(main.getWindow().getDecorView(), "الصلاحيات");
         assertNotNull(permTab);
         ((View) permTab.getParent()).performClick();
-        shot(main, "04_permissions");
+        shot(main, "05_permissions");
 
         ActivityController<RuleEditActivity> e = Robolectric.buildActivity(RuleEditActivity.class).setup();
-        shot(e.get(), "05_editor_empty");
+        shot(e.get(), "06_editor");
 
         ActivityController<NlActivity> n = Robolectric.buildActivity(NlActivity.class).setup();
-        shot(n.get(), "06_ai_builder");
+        shot(n.get(), "07_ai_builder");
     }
 
     @Test
