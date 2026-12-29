@@ -6,6 +6,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -15,9 +17,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -31,6 +36,22 @@ public class VoiceActivity extends Activity {
     private Btn3D micBtn;
     private SpeechRecognizer recognizer;
     private String lastHeard = "";
+    private Switch hfSwitch;
+    private TextView hfState;
+    private LinearLayout recentBox;
+    private final Handler dots = new Handler(Looper.getMainLooper());
+    private int dotPhase = 0;
+    private boolean listeningNow = false;
+    private final Runnable dotTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!listeningNow) return;
+            dotPhase = (dotPhase + 1) % 4;
+            String d = dotPhase == 0 ? "…" : dotPhase == 1 ? "·…" : dotPhase == 2 ? "··…" : "···";
+            status.setText("بسمعك" + d + "  اتكلم");
+            dots.postDelayed(this, 450);
+        }
+    };
     private Rule parsed;
 
     @Override
@@ -72,7 +93,7 @@ public class VoiceActivity extends Activity {
 
         LinearLayout card = Ui.card(this);
         card.addView(Ui.text(this, "اتكلم وأنا أنفّذ", 15, Ui.GOLD, true));
-        card.addView(Ui.muted(this, "مثال: «اقفل الواي فاي» · «شيل الصوت» · «وصّي الصوت على الآخر» · «نوّر الشاشة» · «حطّ المنبه ٧»"));
+        card.addView(Ui.muted(this, "«اقفل الواي فاي» · «شيل الصوت» · «حطّ المنبه سبعة»"));
         card.addView(Ui.gap(this, 12));
         micBtn = Ui.btn(this, "🎤  اضغط واتكلم", Btn3D.PRIMARY);
         micBtn.setOnClickListener(new View.OnClickListener() {
@@ -95,6 +116,9 @@ public class VoiceActivity extends Activity {
         result = Ui.vbox(this);
         body.addView(result);
 
+        body.addView(handsFreeCard());
+        body.addView(Ui.gap(this, 12));
+
         LinearLayout ex = Ui.card(this);
         ex.addView(Ui.text(this, "جرّب تقول", 15, Ui.GOLD, true));
         ex.addView(Ui.muted(this, "دوس على أي جملة وأنا أنفّذها فورًا:"));
@@ -115,27 +139,257 @@ public class VoiceActivity extends Activity {
             blp.topMargin = Ui.dp(this, 6);
             ex.addView(b, blp);
         }
-        ex.addView(Ui.gap(this, 12));
-        Btn3D hf = Ui.btn(this, "🔊  خلّيه يسمع على طول («يا مجد»)", Btn3D.OUTLINE);
-        hf.setOnClickListener(new View.OnClickListener() {
+        body.addView(ex);
+        body.addView(Ui.gap(this, 12));
+
+        body.addView(recentCard());
+        body.addView(Ui.gap(this, 12));
+
+        LinearLayout ask = Ui.card(this);
+        ask.addView(Ui.text(this, "مش لاقي أمر؟ اسألني أي حاجة", 15, Ui.GOLD, true));
+        ask.addView(Ui.muted(this, "أي كلام مش أمر بيتحوّل محادثة، وأنا أرد عليك بصوت."));
+        ask.addView(Ui.gap(this, 8));
+        Btn3D askBtn = Ui.btn(this, "🗣  اسألني بالصوت", Btn3D.OUTLINE);
+        askBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (Build.VERSION.SDK_INT >= 23
-                        && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
-                        != PackageManager.PERMISSION_GRANTED) {
+                if (!hasMic()) {
                     askMic();
                     return;
                 }
+                status.setText("برد عليك…");
                 VoiceService.start(VoiceActivity.this);
-                Ui.toast(VoiceActivity.this, "قل «يا مجد» وأنا أرد");
+                Ui.toast(VoiceActivity.this, "قل «يا مجد» وبعدها سؤالك");
             }
         });
-        ex.addView(hf, Ui.full());
-        body.addView(ex);
+        ask.addView(askBtn, Ui.full());
+        body.addView(ask);
+        body.addView(Ui.gap(this, 12));
+        body.addView(understandsCard());
+        body.addView(Ui.gap(this, 12));
+        body.addView(chatPreviewCard());
+        body.addView(Ui.gap(this, 12));
+        body.addView(statusCard());
 
         sv.addView(body);
         root.addView(sv);
         return root;
+    }
+
+    /** What the voice parser understands, by family. */
+    private View understandsCard() {
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.text(this, "اللي بفهمه بالصوت", 15, Ui.GOLD, true));
+        String[][] rows = {
+                {"التحكم", "الواي فاي، البلوتوث، الصوت، السطوع، عدم الإزعاج، وضع الطيران"},
+                {"التطبيقات", "افتح يوتيوب، واتساب، فيسبوك، الكاميرا… وأي تطبيق على الموبايل"},
+                {"التذكير", "حطّ المنبه، نبهني بعد نص ساعة، مواقيت الصلاة"},
+                {"الكلام", "اقرا الأذكار، قول جملة بصوت عالي"},
+                {"الأسئلة", "أي سؤال مش أمر → محادثة ورد بصوت"}};
+        for (String[] r : rows) {
+            LinearLayout row = Ui.vbox(this);
+            row.addView(Ui.text(this, r[0], 13, Ui.GOLD_LIGHT, true));
+            row.addView(Ui.muted(this, r[1]));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Ui.dp(this, 7);
+            row.setLayoutParams(lp);
+            card.addView(row);
+        }
+        card.addView(Ui.gap(this, 4));
+        card.addView(Ui.muted(this, "ولو الأمر مش من دول، المكتبة فيها ٢٠٧ أمر جاهز تنفّذهم بضغطة."));
+        return card;
+    }
+
+    /** Shows what a spoken conversation looks like, without needing the network. */
+    private View chatPreviewCard() {
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.text(this, "شكل المحادثة", 15, Ui.GOLD, true));
+        card.addView(Ui.gap(this, 8));
+        card.addView(bubble("إنت: يا مجد، الجو عامل إيه النهاردة؟", false));
+        card.addView(bubble("مجد: النهاردة دافي وشمس، ودرجة الحرارة حوالي ٢٢. خد جاكيت خفيف بالليل.", true));
+        card.addView(Ui.gap(this, 6));
+        card.addView(Ui.muted(this, "الرد بيقولُه بصوت عالي، وبيتسجل في السجل زي أي أمر."));
+        return card;
+    }
+
+    private View bubble(String text, boolean mine) {
+        TextView t = Ui.text(this, text, 13, mine ? Ui.GOLD_LIGHT : Ui.TEXT, false);
+        t.setPadding(Ui.dp(this, 12), Ui.dp(this, 9), Ui.dp(this, 12), Ui.dp(this, 9));
+        t.setBackground(Ui.bgStroke(mine ? 0xFF1B1A10 : Ui.CARD2, mine ? Ui.GOLD_DARK : Ui.LINE,
+                this, 14, 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 6);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private View statusCard() {
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.text(this, "الحالة على الموبايل ده", 15, Ui.GOLD, true));
+        card.addView(Ui.gap(this, 6));
+        boolean mic = hasMic();
+        card.addView(statusRow("المايك", mic ? "متاح ✓" : "محتاج صلاحية", mic ? Ui.GREEN : Ui.RED));
+        boolean hf = Store.get(this).voiceOn() && VoiceService.running;
+        card.addView(statusRow("الاستماع الدائم", hf ? "شغال ✓" : "واقف — تقدر تشغّله من فوق",
+                hf ? Ui.GREEN : Ui.MUTED));
+        card.addView(Ui.gap(this, 10));
+        LinearLayout row = Ui.hbox(this);
+        Btn3D test = Ui.btn(this, "🔊 اختبر صوت الرد", Btn3D.OUTLINE);
+        test.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                speakTest();
+            }
+        });
+        Btn3D install = Ui.btn(this, "ثبّت صوت عربي", Btn3D.OUTLINE);
+        install.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openTtsInstall();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.leftMargin = Ui.dp(this, 4);
+        lp.rightMargin = Ui.dp(this, 4);
+        row.addView(test, new LinearLayout.LayoutParams(lp));
+        row.addView(install, new LinearLayout.LayoutParams(lp));
+        card.addView(row);
+        return card;
+    }
+
+    private View statusRow(String label, String value, int color) {
+        LinearLayout row = Ui.hbox(this);
+        row.addView(Ui.text(this, label, 13, Ui.MUTED, false),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(Ui.text(this, value, 13, color, true));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 4);
+        row.setLayoutParams(lp);
+        return row;
+    }
+
+    private void speakTest() {
+        try {
+            final android.speech.tts.TextToSpeech t = new android.speech.tts.TextToSpeech(this,
+                    new android.speech.tts.TextToSpeech.OnInitListener() {
+                        @Override
+                        public void onInit(int state) {
+                            // handled on first speak
+                        }
+                    });
+            t.setLanguage(new Locale("ar", "EG"));
+            t.speak("أهلاً يا محمود، أنا مجد. صوت الرد شغال.",
+                    android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "voicetest");
+            Ui.toast(this, "لو مسمعتش حاجة، دوس «ثبّت صوت عربي»");
+        } catch (Throwable e) {
+            Ui.toast(this, "صوت الرد مش متاح — دوس «ثبّت صوت عربي»");
+        }
+    }
+
+    private void openTtsInstall() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                    android.net.Uri.parse("market://details?id=com.google.android.tts")));
+        } catch (Throwable e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                        "https://play.google.com/store/apps/details?id=com.google.android.tts")));
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private View handsFreeCard() {
+        LinearLayout card = Ui.card(this);
+        card.setBackground(Ui.bgStroke(0xFF101722, 0xFF2C4A6B, this, 18, 1));
+        LinearLayout top = Ui.hbox(this);
+        top.addView(Ui.text(this, "الاستماع الدائم", 15, Ui.GOLD, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        hfSwitch = new Switch(this);
+        hfSwitch.setChecked(Store.get(this).voiceOn() && VoiceService.running);
+        hfSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                if (on) {
+                    if (!hasMic()) {
+                        b.setChecked(false);
+                        askMic();
+                        return;
+                    }
+                    VoiceService.start(VoiceActivity.this);
+                    Ui.toast(VoiceActivity.this, "قل «يا مجد» وأنا أرد");
+                } else {
+                    VoiceService.stop(VoiceActivity.this);
+                }
+                refreshHandsFree();
+            }
+        });
+        top.addView(hfSwitch);
+        card.addView(top);
+        card.addView(Ui.muted(this, "قول «يا مجد» في أي وقت، وأنا أسمعك وأرد."));
+        hfState = Ui.text(this, "", 13, Ui.MUTED, false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = Ui.dp(this, 6);
+        card.addView(hfState, slp);
+        refreshHandsFree();
+        return card;
+    }
+
+    private void refreshHandsFree() {
+        if (hfState == null) return;
+        boolean on = Store.get(this).voiceOn() && VoiceService.running;
+        if (hfSwitch != null && hfSwitch.isChecked() != on) hfSwitch.setChecked(on);
+        hfState.setText(on ? "● بيسمع دلوقتي — شغال" : "○ واقف — السويتش بيشغّله");
+        hfState.setTextColor(on ? Ui.GREEN : Ui.MUTED);
+    }
+
+    private View recentCard() {
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.text(this, "آخر اللي سمعته", 15, Ui.GOLD, true));
+        card.addView(Ui.gap(this, 6));
+        recentBox = Ui.vbox(this);
+        card.addView(recentBox);
+        fillRecent();
+        return card;
+    }
+
+    private void fillRecent() {
+        if (recentBox == null) return;
+        recentBox.removeAllViews();
+        SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.US);
+        int shown = 0;
+        for (LogStore.Entry e : LogStore.all(this)) {
+            if (e.ruleName == null || !e.ruleName.startsWith("\uD83C\uDFA4")) continue;
+            String said = "";
+            for (String line : e.lines) {
+                if (line.startsWith("سمعت:")) {
+                    said = line.substring(line.indexOf(':') + 1).trim();
+                    break;
+                }
+            }
+            if (said.length() == 0) continue;
+            LinearLayout row = Ui.hbox(this);
+            row.addView(Ui.text(this, said, 13, Ui.TEXT, false),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView verdict = Ui.text(this, e.ok ? "نفّذ" : "مش فاهم", 12,
+                    e.ok ? Ui.GREEN : Ui.RED, true);
+            LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            vlp.rightMargin = Ui.dp(this, 8);
+            row.addView(verdict, vlp);
+            row.addView(Ui.text(this, f.format(new Date(e.ts)), 11, Ui.MUTED, false));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.topMargin = Ui.dp(this, 5);
+            recentBox.addView(row, rlp);
+            if (++shown == 5) break;
+        }
+        if (shown == 0) recentBox.addView(Ui.muted(this, "لسه مبعتش حاجة — جرّب أي مثال تحت."));
     }
 
     private boolean hasMic() {
@@ -163,7 +417,11 @@ public class VoiceActivity extends Activity {
             i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             recognizer.startListening(i);
-            status.setText("بسمع…");
+            listeningNow = true;
+            dotPhase = 0;
+            status.setText("بسمعك…  اتكلم");
+            dots.removeCallbacks(dotTick);
+            dots.postDelayed(dotTick, 450);
             heardView.setText("");
             result.removeAllViews();
         } catch (Throwable t) {
@@ -219,7 +477,10 @@ public class VoiceActivity extends Activity {
     private final RecognitionListener listener = new RecognitionListener() {
         @Override
         public void onReadyForSpeech(Bundle params) {
-            status.setText("بسمع… اتكلم دلوقتي");
+            listeningNow = true;
+            dots.removeCallbacks(dotTick);
+            dots.postDelayed(dotTick, 450);
+            status.setText("بسمعك… اتكلم");
         }
 
         @Override
@@ -236,11 +497,15 @@ public class VoiceActivity extends Activity {
 
         @Override
         public void onEndOfSpeech() {
+            listeningNow = false;
+            dots.removeCallbacks(dotTick);
             status.setText("بفهم…");
         }
 
         @Override
         public void onError(int error) {
+            listeningNow = false;
+            dots.removeCallbacks(dotTick);
             status.setText(error == SpeechRecognizer.ERROR_NO_MATCH
                     || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                     ? "مسمعتش حاجة — دوس واتكلم تاني"
@@ -249,6 +514,8 @@ public class VoiceActivity extends Activity {
 
         @Override
         public void onResults(Bundle results) {
+            listeningNow = false;
+            dots.removeCallbacks(dotTick);
             ArrayList<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
             String best = texts != null && !texts.isEmpty() ? texts.get(0) : "";
             handle(best);
@@ -276,6 +543,7 @@ public class VoiceActivity extends Activity {
         parsed = LocalParser.parse(lastHeard,
                 LocalParser.appMapFrom(ParamDialog.launcherApps(this)), true).rule;
         if (parsed == null || parsed.actions.isEmpty()) {
+            fillRecent();
             showNotUnderstood();
             return;
         }
@@ -299,6 +567,7 @@ public class VoiceActivity extends Activity {
             public void onClick(View v) {
                 Firing.runVoice(VoiceActivity.this, parsed, lastHeard);
                 status.setText("اتنفّذ ✓ — اتسجّل في السجل");
+                fillRecent();
                 Ui.toast(VoiceActivity.this, "اتنفّذ");
                 result.removeAllViews();
                 showAgain();
@@ -413,6 +682,8 @@ public class VoiceActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        listeningNow = false;
+        dots.removeCallbacks(dotTick);
         try {
             if (recognizer != null) {
                 recognizer.destroy();
